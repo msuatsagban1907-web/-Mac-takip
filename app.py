@@ -5,7 +5,22 @@ import requests
 import streamlit as st
 
 st.set_page_config(page_title="Maç & F1 Takip", page_icon="⚽", layout="centered")
-
+st.markdown(
+    """
+    <style>
+        #MainMenu {visibility: hidden;}
+        footer {visibility: hidden;}
+        [data-testid="stToolbar"] {visibility: hidden;}
+        [data-testid="stDecoration"] {display: none;}
+        header {background: transparent !important;}
+        .block-container {
+            padding-top: 1.5rem !important;
+            padding-bottom: 2rem !important;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 FAVORI_DOSYASI = "favoriler.json"
 API_URL = "https://v3.football.api-sports.io"
 F1_API_URL = "https://api.jolpi.ca/ergast/f1"
