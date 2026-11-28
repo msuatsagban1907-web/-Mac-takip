@@ -15,8 +15,18 @@ LIGLER = {
     39: "Premier Lig",
     140: "La Liga",
     135: "Serie A",
+    2: "Şampiyonlar Ligi",
+    3: "Avrupa Ligi",
 }
 LIG_AD_TO_ID = {v: k for k, v in LIGLER.items()}
+ESPN_SLUGS = {
+    203: "tur.1",
+    39: "eng.1",
+    140: "esp.1",
+    135: "ita.1",
+    2: "uefa.champions",
+    3: "uefa.europa",
+}
 
 API_KEY = st.secrets.get("API_KEY", "")
 HEADERS = {"x-apisports-key": API_KEY}
@@ -116,8 +126,7 @@ def mac_detaylarini_getir(fixture_id):
 
 @st.cache_data(ttl=3600)
 def lig_puan_durumu_getir(lig_id, sezon):
-    espn_slugs = {203: "tur.1", 39: "eng.1", 140: "esp.1", 135: "ita.1"}
-    slug = espn_slugs.get(lig_id)
+    slug = ESPN_SLUGS.get(lig_id)
     if not slug:
         return [], None
     try:
@@ -149,6 +158,72 @@ def lig_puan_durumu_getir(lig_id, sezon):
         return sonuc, None
     except Exception as ex:
         return None, f"Puan durumu alınamadı: {ex}"
+
+
+@st.cache_data(ttl=3600)
+def eleme_turlarini_getir(lig_id, sezon):
+    slug = ESPN_SLUGS.get(lig_id)
+    if not slug:
+        return {}, None
+    bahar_yili = sezon + 1
+    tarih_araligi = f"{bahar_yili}0201-{bahar_yili}0605"
+    try:
+        r = requests.get(
+            f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard",
+            params={"dates": tarih_araligi, "limit": 200},
+            timeout=15,
+        )
+        events = r.json().get("events", [])
+        turlar = {}
+        for ev in events:
+            comp = ev["competitions"][0]
+            tur_adi = ev.get("season", {}).get("slug", "")
+            notes = comp.get("notes", [])
+            if notes and notes[0].get("headline"):
+                tur_adi = notes[0]["headline"]
+            elif not tur_adi:
+                tur_adi = "Eleme Turu"
+
+            tur_map = {
+                "knockout-phase-play-offs": "Play-off Turu",
+                "round-of-16": "Son 16 Turu",
+                "quarterfinals": "Çeyrek Final",
+                "semifinals": "Yarı Final",
+                "final": "🏆 Final",
+            }
+            tur_baslik = tur_map.get(tur_adi.lower(), tur_adi)
+
+            competitors = comp.get("competitors", [])
+            if len(competitors) < 2:
+                continue
+            ev_sahibi = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
+            deplasman = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
+
+            durum = comp["status"]["type"]["state"]
+            dt_utc = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+            dt_tr = dt_utc.astimezone(TR_TZ)
+
+            if durum == "pre":
+                skor = "vs"
+                zaman = dt_tr.strftime("%d.%m %H:%M")
+            elif durum == "post":
+                skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
+                zaman = f"MS ({dt_tr.strftime('%d.%m')})"
+            else:
+                skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
+                zaman = f"🔴 {comp['status']['displayClock']}"
+
+            turlar.setdefault(tur_baslik, []).append({
+                "ev": ev_sahibi["team"]["displayName"],
+                "ev_logo": ev_sahibi["team"].get("logo", ""),
+                "deplasman": deplasman["team"]["displayName"],
+                "dep_logo": deplasman["team"].get("logo", ""),
+                "skor": skor,
+                "zaman": zaman,
+            })
+        return turlar, None
+    except Exception as ex:
+        return {}, f"Eleme turları alınamadı: {ex}"
 
 
 # --- F1 API FONKSİYONLARI ---
@@ -256,30 +331,33 @@ def detaylari_ciz(fixture_id):
                 st.divider()
 
 
-def mac_karti_ciz(mac, favoriler):
-    ev_yildiz = "⭐ " if mac["ev"] in favoriler else ""
-    dep_yildiz = " ⭐" if mac["deplasman"] in favoriler else ""
-    ev_logo = f"<img src='{mac['ev_logo']}' width='28' height='28' style='object-fit:contain;'>" if mac.get("ev_logo") else ""
-    dep_logo = f"<img src='{mac['dep_logo']}' width='28' height='28' style='object-fit:contain;'>" if mac.get("dep_logo") else ""
+def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler):
+    ev_yildiz = "⭐ " if ev in favoriler else ""
+    dep_yildiz = " ⭐" if dep in favoriler else ""
+    ev_img = f"<img src='{ev_logo}' width='26' height='26' style='object-fit:contain;'>" if ev_logo else ""
+    dep_img = f"<img src='{dep_logo}' width='26' height='26' style='object-fit:contain;'>" if dep_logo else ""
+    return f"""
+    <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 0;">
+        <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:8px; text-align:right;">
+            <span style="font-weight:600; font-size:14px;">{ev_yildiz}{ev}</span>
+            {ev_img}
+        </div>
+        <div style="min-width:78px; text-align:center; padding:0 6px;">
+            <div style="font-weight:700; font-size:15px; color:#ff4b4b;">{skor}</div>
+            <div style="font-size:11px; color:#888;">{alt_yazi}</div>
+        </div>
+        <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:8px; text-align:left;">
+            {dep_img}
+            <span style="font-weight:600; font-size:14px;">{dep}{dep_yildiz}</span>
+        </div>
+    </div>
+    """
 
+
+def mac_karti_ciz(mac, favoriler):
     with st.container(border=True):
         st.markdown(
-            f"""
-            <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 0;">
-                <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:8px; text-align:right;">
-                    <span style="font-weight:600; font-size:15px;">{ev_yildiz}{mac['ev']}</span>
-                    {ev_logo}
-                </div>
-                <div style="min-width:78px; text-align:center; padding:0 8px;">
-                    <div style="font-weight:700; font-size:16px; color:#ff4b4b;">{mac['skor']}</div>
-                    <div style="font-size:12px; color:#888;">{mac['saat']}</div>
-                </div>
-                <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:8px; text-align:left;">
-                    {dep_logo}
-                    <span style="font-weight:600; font-size:15px;">{mac['deplasman']}{dep_yildiz}</span>
-                </div>
-            </div>
-            """,
+            mac_satiri_html(mac["ev"], mac.get("ev_logo", ""), mac["deplasman"], mac.get("dep_logo", ""), mac["skor"], mac["saat"], favoriler),
             unsafe_allow_html=True,
         )
 
@@ -326,6 +404,7 @@ with t_col3:
         st.rerun()
 
 secilen_tarih = st.session_state["secilen_tarih"]
+sezon = secilen_tarih.year if secilen_tarih.month >= 7 else secilen_tarih.year - 1
 
 with st.sidebar:
     st.header("Filtreler")
@@ -338,7 +417,7 @@ with ana_tab1:
     if not API_KEY:
         st.error("API_KEY bulunamadı. Streamlit Cloud > Settings > Secrets bölümünden eklemelisin.")
     else:
-        f_tab1, f_tab2 = st.tabs(["📅 Maçlar", "🏆 Puan Durumu"])
+        f_tab1, f_tab2, f_tab3 = st.tabs(["📅 Maçlar", "🏆 Puan Durumu", "⚔️ Eleme Turları"])
 
         with f_tab1:
             maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y-%m-%d"))
@@ -383,16 +462,21 @@ with ana_tab1:
 
         with f_tab2:
             secilen_puan_ligi = st.selectbox("Lig Seç", list(LIGLER.values()))
-            sezon = secilen_tarih.year if secilen_tarih.month >= 7 else secilen_tarih.year - 1
-            puan_listesi, p_hata = lig_puan_durumu_getir(LIG_AD_TO_ID[secilen_puan_ligi], sezon)
+            lig_id = LIG_AD_TO_ID[secilen_puan_ligi]
+            puan_listesi, p_hata = lig_puan_durumu_getir(lig_id, sezon)
 
             if p_hata:
                 st.error(f"API Hatası: {p_hata}")
             elif not puan_listesi:
                 st.info("Bu lig ve sezon için puan durumu bulunamadı.")
             else:
+                avrupa_kupasi = lig_id in (2, 3)
+                if avrupa_kupasi:
+                    st.caption("🟢 İlk 8: Son 16  |  🔵 9–24: Play-off  |  🔴 25–36: Elendi")
+
                 satirlar = ""
                 for s in puan_listesi:
+                    sira = s["rank"]
                     takim_adi = s["team"]["name"]
                     logo = s["team"].get("logo", "")
                     yildiz = "⭐ " if takim_adi in favoriler["futbol"] else ""
@@ -400,9 +484,18 @@ with ana_tab1:
                     av = s["goalsDiff"]
                     av_str = f"+{av}" if av > 0 else str(av)
 
+                    renk_stil = ""
+                    if avrupa_kupasi:
+                        if sira <= 8:
+                            renk_stil = "border-left: 4px solid #2ecc71;"
+                        elif sira <= 24:
+                            renk_stil = "border-left: 4px solid #3498db;"
+                        else:
+                            renk_stil = "border-left: 4px solid #e74c3c;"
+
                     satirlar += f"""
-                    <tr style="border-bottom: 1px solid rgba(128,128,128,0.2);">
-                        <td style="padding:8px 4px; text-align:center; width:26px;"><b>{s['rank']}</b></td>
+                    <tr style="border-bottom: 1px solid rgba(128,128,128,0.2); {renk_stil}">
+                        <td style="padding:8px 4px; text-align:center; width:26px;"><b>{sira}</b></td>
                         <td style="padding:8px 4px; text-align:left;">{logo_html}{yildiz}{takim_adi}</td>
                         <td style="padding:8px 4px; text-align:center; width:34px;">{s['all']['played']}</td>
                         <td style="padding:8px 4px; text-align:center; width:38px;">{av_str}</td>
@@ -429,6 +522,23 @@ with ana_tab1:
                     """,
                     unsafe_allow_html=True,
                 )
+
+        with f_tab3:
+            secilen_kupa = st.selectbox("Turnuva Seç", ["Şampiyonlar Ligi", "Avrupa Ligi"])
+            turlar, e_hata = eleme_turlarini_getir(LIG_AD_TO_ID[secilen_kupa], sezon)
+            if e_hata:
+                st.error(e_hata)
+            elif not turlar:
+                st.info(f"{secilen_kupa} {sezon}-{sezon + 1} eleme turları henüz başlamadı veya eşleşmeler belirlenmedi.")
+            else:
+                for tur_adi, tur_maclari in turlar.items():
+                    st.subheader(tur_adi)
+                    for m in tur_maclari:
+                        with st.container(border=True):
+                            st.markdown(
+                                mac_satiri_html(m["ev"], m["ev_logo"], m["deplasman"], m["dep_logo"], m["skor"], m["zaman"], favoriler["futbol"]),
+                                unsafe_allow_html=True,
+                            )
 
 # ==================== FORMULA 1 SEKMESİ ====================
 with ana_tab2:
