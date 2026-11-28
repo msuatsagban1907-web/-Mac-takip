@@ -7,7 +7,7 @@ import streamlit as st
 
 st.set_page_config(page_title="Maç & F1 Takip", page_icon="⚽", layout="centered")
 
-# --- MOBİL UYGULAMA GÖRÜNÜMÜ VE CANLI ANİMASYON CSS ---
+# --- MOBİL UYGULAMA GÖRÜNÜMÜ, ARKA PLAN VE CANLI ANİMASYON CSS ---
 st.markdown(
     """
     <style>
@@ -20,6 +20,33 @@ st.markdown(
             padding-top: 1.5rem !important;
             padding-bottom: 2rem !important;
         }
+
+        /* Modern Koyu Spor Temalı Arka Plan */
+        .stApp {
+            background-color: #0b0f19;
+            background-image:
+                radial-gradient(circle at 15% 15%, rgba(255, 75, 75, 0.14) 0%, transparent 40%),
+                radial-gradient(circle at 85% 20%, rgba(52, 152, 219, 0.14) 0%, transparent 42%),
+                radial-gradient(circle at 50% 90%, rgba(46, 204, 113, 0.08) 0%, transparent 45%),
+                linear-gradient(180deg, #0b0f19 0%, #111827 50%, #0b0f19 100%);
+            background-attachment: fixed;
+        }
+
+        /* Kartlara Hafif Cam Efekti (Glassmorphism) */
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            background: rgba(20, 26, 40, 0.72) !important;
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            border-radius: 14px !important;
+        }
+
+        /* Yan Menü Arka Planı */
+        [data-testid="stSidebar"] {
+            background: rgba(11, 15, 25, 0.95) !important;
+            border-right: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        /* Canlı Maç Yanıp Sönen Nokta */
         @keyframes pulse-live {
             0%, 100% { opacity: 1; transform: scale(1); }
             50% { opacity: 0.35; transform: scale(0.8); }
@@ -42,9 +69,9 @@ st.markdown(
             border-radius: 999px;
             margin-top: 2px;
         }
-        .rozet-live { background: rgba(255, 75, 75, 0.16); color: #ff4b4b; }
-        .rozet-pre  { background: rgba(52, 152, 219, 0.16); color: #5dade2; }
-        .rozet-post { background: rgba(128, 128, 128, 0.18); color: #aaa; }
+        .rozet-live { background: rgba(255, 75, 75, 0.18); color: #ff4b4b; }
+        .rozet-pre  { background: rgba(52, 152, 219, 0.18); color: #5dade2; }
+        .rozet-post { background: rgba(128, 128, 128, 0.20); color: #bbb; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -77,7 +104,7 @@ if "acilis_gosterildi" not in st.session_state:
                     position: fixed;
                     inset: 0;
                     z-index: 999999;
-                    background-color: #0e1117;
+                    background-color: #0b0f19;
                     display: flex;
                     flex-direction: column;
                     align-items: center;
@@ -460,7 +487,7 @@ def detaylari_ciz(mac):
                 st.markdown(
                     f"""
                     <div style="display:flex; justify-content:{'flex-start' if ev_mi else 'flex-end'}; margin:6px 0;">
-                        <div style="text-align:{hiza}; font-size:13px; background:rgba(128,128,128,0.12); padding:6px 10px; border-radius:8px; max-width:88%;">
+                        <div style="text-align:{hiza}; font-size:13px; background:rgba(255,255,255,0.06); padding:6px 10px; border-radius:8px; max-width:88%;">
                             <span style="color:#ff4b4b; font-weight:700;">{dk_str}</span> · <span style="opacity:0.7; font-size:11px;">{takim}</span><br>
                             {metin}
                         </div>
@@ -498,7 +525,7 @@ def detaylari_ciz(mac):
                 v2_str = "0" if v2 is None else str(v2)
                 st.markdown(
                     f"""
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 4px; border-bottom:1px solid rgba(128,128,128,0.2); font-size:13px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 4px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:13px;">
                         <b style="width:25%; text-align:left;">{v1_str}</b>
                         <span style="width:50%; text-align:center; opacity:0.85;">{tr_ad}</span>
                         <b style="width:25%; text-align:right;">{v2_str}</b>
@@ -563,11 +590,11 @@ def detaylari_ciz(mac):
                 st.divider()
 
 
-def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum="pre"):
-    ev_yildiz = "⭐ " if ev in favoriler else ""
-    dep_yildiz = " ⭐" if dep in favoriler else ""
-    ev_img = f"<img src='{ev_logo}' width='26' height='26' style='object-fit:contain;'>" if ev_logo else ""
-    dep_img = f"<img src='{dep_logo}' width='26' height='26' style='object-fit:contain;'>" if dep_logo else ""
+def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum="pre", yildiz_goster=False):
+    ev_yildiz = "⭐ " if (yildiz_goster and ev in favoriler) else ""
+    dep_yildiz = " ⭐" if (yildiz_goster and dep in favoriler) else ""
+    ev_img = f"<img src='{ev_logo}' width='24' height='24' style='object-fit:contain;'>" if ev_logo else ""
+    dep_img = f"<img src='{dep_logo}' width='24' height='24' style='object-fit:contain;'>" if dep_logo else ""
 
     if durum == "live":
         serit_renk = "#ff4b4b"
@@ -579,22 +606,22 @@ def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum
         rozet_html = f"<span class='durum-rozet rozet-post'>{alt_yazi}</span>"
     else:
         serit_renk = "#3498db"
-        skor_renk = "#888888"
+        skor_renk = "#9ca3af"
         rozet_html = f"<span class='durum-rozet rozet-pre'>{alt_yazi}</span>"
 
     return f"""
-    <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 6px 6px 10px; border-left:4px solid {serit_renk}; border-radius:4px;">
-        <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:8px; text-align:right;">
-            <span style="font-weight:600; font-size:14px;">{ev_yildiz}{ev}</span>
+    <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 4px 4px 8px; border-left:4px solid {serit_renk}; border-radius:4px;">
+        <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:6px; text-align:right;">
+            <span style="font-weight:600; font-size:13.5px;">{ev_yildiz}{ev}</span>
             {ev_img}
         </div>
-        <div style="min-width:82px; text-align:center; padding:0 6px;">
-            <div style="font-weight:700; font-size:16px; color:{skor_renk};">{skor}</div>
+        <div style="min-width:74px; text-align:center; padding:0 4px;">
+            <div style="font-weight:700; font-size:15px; color:{skor_renk};">{skor}</div>
             <div>{rozet_html}</div>
         </div>
-        <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:8px; text-align:left;">
+        <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:6px; text-align:left;">
             {dep_img}
-            <span style="font-weight:600; font-size:14px;">{dep}{dep_yildiz}</span>
+            <span style="font-weight:600; font-size:13.5px;">{dep}{dep_yildiz}</span>
         </div>
     </div>
     """
@@ -602,53 +629,52 @@ def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum
 
 def mac_karti_ciz(mac, favoriler):
     with st.container(border=True):
-        st.markdown(
-            mac_satiri_html(
-                mac["ev"],
-                mac.get("ev_logo", ""),
-                mac["deplasman"],
-                mac.get("dep_logo", ""),
-                mac["skor"],
-                mac["saat"],
-                favoriler,
-                durum=mac.get("durum", "pre"),
-            ),
-            unsafe_allow_html=True,
-        )
-
-        acik_maclar = st.session_state.setdefault("acik_maclar", set())
         ev_fav = mac["ev"] in favoriler
         dep_fav = mac["deplasman"] in favoriler
 
-        b1, b2, b3 = st.columns([1, 4, 1])
-        with b1:
+        c_sol, c_orta, c_sag = st.columns([0.7, 6.6, 0.7], vertical_alignment="center")
+        with c_sol:
             if st.button(
                 "⭐" if ev_fav else "☆",
                 key=f"fav_ev_{mac['id']}",
-                use_container_width=True,
                 help=f"{mac['ev']} favorilerden çıkar" if ev_fav else f"{mac['ev']} favorilere ekle",
+                type="tertiary",
             ):
                 favori_degistir("futbol", mac["ev"])
-        with b2:
-            if mac["id"] in acik_maclar:
-                if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
-                    acik_maclar.remove(mac["id"])
-                    st.rerun()
-            else:
-                if st.button("📊 Maç Detayları", key=f"detay_{mac['id']}", use_container_width=True):
-                    acik_maclar.add(mac["id"])
-                    st.rerun()
-        with b3:
+        with c_orta:
+            st.markdown(
+                mac_satiri_html(
+                    mac["ev"],
+                    mac.get("ev_logo", ""),
+                    mac["deplasman"],
+                    mac.get("dep_logo", ""),
+                    mac["skor"],
+                    mac["saat"],
+                    favoriler,
+                    durum=mac.get("durum", "pre"),
+                    yildiz_goster=False,
+                ),
+                unsafe_allow_html=True,
+            )
+        with c_sag:
             if st.button(
                 "⭐" if dep_fav else "☆",
                 key=f"fav_dep_{mac['id']}",
-                use_container_width=True,
                 help=f"{mac['deplasman']} favorilerden çıkar" if dep_fav else f"{mac['deplasman']} favorilere ekle",
+                type="tertiary",
             ):
                 favori_degistir("futbol", mac["deplasman"])
 
+        acik_maclar = st.session_state.setdefault("acik_maclar", set())
         if mac["id"] in acik_maclar:
+            if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
+                acik_maclar.remove(mac["id"])
+                st.rerun()
             detaylari_ciz(mac)
+        else:
+            if st.button("📊 Maç Detayları", key=f"detay_{mac['id']}", use_container_width=True):
+                acik_maclar.add(mac["id"])
+                st.rerun()
 
 
 # --- ANA UYGULAMA ---
@@ -777,7 +803,7 @@ with ana_tab1:
                             renk_stil = "border-left: 4px solid #e74c3c;"
 
                     satirlar += f"""
-                    <tr style="border-bottom: 1px solid rgba(128,128,128,0.2); {renk_stil}">
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.08); {renk_stil}">
                         <td style="padding:8px 4px; text-align:center; width:26px;"><b>{sira}</b></td>
                         <td style="padding:8px 4px; text-align:left;">{logo_html}{yildiz}{takim_adi}</td>
                         <td style="padding:8px 4px; text-align:center; width:34px;">{s['all']['played']}</td>
@@ -790,7 +816,7 @@ with ana_tab1:
                     f"""
                     <table style="width:100%; border-collapse:collapse; font-size:14px;">
                         <thead>
-                            <tr style="border-bottom: 2px solid rgba(128,128,128,0.4); font-size:12px; opacity:0.8;">
+                            <tr style="border-bottom: 2px solid rgba(255,255,255,0.16); font-size:12px; opacity:0.8;">
                                 <th style="padding:6px 4px; text-align:center;">#</th>
                                 <th style="padding:6px 4px; text-align:left;">Takım</th>
                                 <th style="padding:6px 4px; text-align:center;">O</th>
@@ -828,6 +854,7 @@ with ana_tab1:
                                     m["zaman"],
                                     favoriler["futbol"],
                                     durum=m.get("durum", "pre"),
+                                    yildiz_goster=True,
                                 ),
                                 unsafe_allow_html=True,
                             )
