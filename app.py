@@ -390,7 +390,7 @@ with ana_tab1:
                 st.error(f"API Hatası: {p_hata}")
             elif not puan_listesi:
                 st.info("Bu lig ve sezon için puan durumu bulunamadı.")
-                        else:
+            else:
                 satirlar = ""
                 for s in puan_listesi:
                     takim_adi = s["team"]["name"]
