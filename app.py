@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 from datetime import date, datetime, timedelta, timezone
@@ -5,10 +6,28 @@ import requests
 import streamlit as st
 
 st.set_page_config(page_title="Maç & F1 Takip", page_icon="⚽", layout="centered")
+
+# --- MOBİL UYGULAMA GÖRÜNÜMÜ CSS ---
+st.markdown(
+    """
+    <style>
+        #MainMenu {visibility: hidden;}
+        footer {visibility: hidden;}
+        [data-testid="stToolbar"] {visibility: hidden;}
+        [data-testid="stDecoration"] {display: none;}
+        header {background: transparent !important;}
+        .block-container {
+            padding-top: 1.5rem !important;
+            padding-bottom: 2rem !important;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# --- AÇILIŞ EKRANI (SPLASH SCREEN) ---
 if "acilis_gosterildi" not in st.session_state:
     st.session_state["acilis_gosterildi"] = True
-    import base64
-
     logo_yolu, mime = None, None
     for dosya, tip in [("logo.jpg", "image/jpeg"), ("logo.png", "image/png"), ("logo.png.jpg", "image/jpeg")]:
         if os.path.exists(dosya):
@@ -62,22 +81,7 @@ if "acilis_gosterildi" not in st.session_state:
             """,
             unsafe_allow_html=True,
         )
-st.markdown(
-    """
-    <style>
-        #MainMenu {visibility: hidden;}
-        footer {visibility: hidden;}
-        [data-testid="stToolbar"] {visibility: hidden;}
-        [data-testid="stDecoration"] {display: none;}
-        header {background: transparent !important;}
-        .block-container {
-            padding-top: 1.5rem !important;
-            padding-bottom: 2rem !important;
-        }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+
 FAVORI_DOSYASI = "favoriler.json"
 API_URL = "https://v3.football.api-sports.io"
 F1_API_URL = "https://api.jolpi.ca/ergast/f1"
@@ -163,6 +167,11 @@ def gunun_maclarini_getir(tarih_str):
             saat_bilgisi = status
             skor = "vs"
 
+        venue = fixture.get("venue") or {}
+        stadyum_adi = venue.get("name") or ""
+        sehir = venue.get("city") or ""
+        stadyum = f"{stadyum_adi}, {sehir}" if stadyum_adi and sehir else stadyum_adi
+
         maclar.append({
             "id": fixture["id"],
             "lig": LIGLER[lig_id],
@@ -172,28 +181,32 @@ def gunun_maclarini_getir(tarih_str):
             "deplasman": teams["away"]["name"],
             "dep_logo": teams["away"].get("logo", ""),
             "skor": skor,
+            "stadyum": stadyum,
         })
 
     return maclar, None
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=180)
 def mac_detaylarini_getir(fixture_id):
-    kadro_r = requests.get(
-        f"{API_URL}/fixtures/lineups",
-        headers=HEADERS,
-        params={"fixture": fixture_id},
-        timeout=15,
-    ).json()
+    def _get(endpoint):
+        try:
+            r = requests.get(
+                f"{API_URL}/{endpoint}",
+                headers=HEADERS,
+                params={"fixture": fixture_id},
+                timeout=15,
+            )
+            return r.json().get("response", [])
+        except Exception:
+            return []
 
-    oyuncu_r = requests.get(
-        f"{API_URL}/fixtures/players",
-        headers=HEADERS,
-        params={"fixture": fixture_id},
-        timeout=15,
-    ).json()
+    olaylar = _get("fixtures/events")
+    istatistikler = _get("fixtures/statistics")
+    kadrolar = _get("fixtures/lineups")
+    oyuncular = _get("fixtures/players")
 
-    return kadro_r.get("response", []), oyuncu_r.get("response", [])
+    return olaylar, istatistikler, kadrolar, oyuncular
 
 
 @st.cache_data(ttl=3600)
@@ -343,13 +356,105 @@ def f1_puan_durumu_getir(yil):
 
 
 # --- FUTBOL ARAYÜZ ---
-def detaylari_ciz(fixture_id):
-    with st.spinner("Kadro ve oyuncu puanları yükleniyor..."):
-        kadrolar, oyuncular = mac_detaylarini_getir(fixture_id)
+def detaylari_ciz(mac):
+    if mac.get("stadyum"):
+        st.caption(f"🏟️ {mac['stadyum']}")
 
-    tab1, tab2 = st.tabs(["📋 Kadrolar", "⭐ Oyuncu Puanları"])
+    with st.spinner("Maç detayları yükleniyor..."):
+        olaylar, istatistikler, kadrolar, oyuncular = mac_detaylarini_getir(mac["id"])
 
-    with tab1:
+    tab_olay, tab_ist, tab_kadro, tab_puan = st.tabs([
+        "⏱️ Olaylar", "📊 İstatistik", "📋 Kadro", "⭐ Puan"
+    ])
+
+    # --- 1. OLAYLAR (DAKİKA DAKİKA) ---
+    with tab_olay:
+        if not olaylar:
+            st.info("Henüz maç olayı yok.")
+        else:
+            for ev in olaylar:
+                dakika = ev.get("time", {}).get("elapsed")
+                ek = ev.get("time", {}).get("extra")
+                dk_str = f"{dakika}+{ek}'" if ek else f"{dakika}'"
+
+                takim = ev.get("team", {}).get("name", "")
+                oyuncu = ev.get("player", {}).get("name") or ""
+                asist = ev.get("assist", {}).get("name") or ""
+                tip = ev.get("type", "")
+                detay = ev.get("detail", "")
+
+                if tip == "Goal":
+                    if "Own Goal" in detay:
+                        metin = f"⚽ <b>{oyuncu}</b> <i>(Kendi Kalesine)</i>"
+                    elif "Penalty" in detay:
+                        metin = f"⚽ <b>{oyuncu}</b> <i>(Penaltı)</i>"
+                    else:
+                        asist_ek = f" <i>(Asist: {asist})</i>" if asist else ""
+                        metin = f"⚽ <b>{oyuncu}</b>{asist_ek}"
+                elif tip == "Card":
+                    ikon = "🟥" if "Red" in detay else "🟨"
+                    metin = f"{ikon} <b>{oyuncu}</b>"
+                elif tip == "subst":
+                    metin = f"🔄 ⬆️ <b>{asist}</b> / ⬇️ {oyuncu}"
+                elif tip == "Var":
+                    metin = f"📺 <b>VAR:</b> {detay} ({oyuncu})"
+                else:
+                    metin = f"• {detay} — {oyuncu}"
+
+                ev_mi = takim == mac["ev"]
+                hiza = "left" if ev_mi else "right"
+                st.markdown(
+                    f"""
+                    <div style="display:flex; justify-content:{'flex-start' if ev_mi else 'flex-end'}; margin:6px 0;">
+                        <div style="text-align:{hiza}; font-size:13px; background:rgba(128,128,128,0.12); padding:6px 10px; border-radius:8px; max-width:88%;">
+                            <span style="color:#ff4b4b; font-weight:700;">{dk_str}</span> · <span style="opacity:0.7; font-size:11px;">{takim}</span><br>
+                            {metin}
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+    # --- 2. İSTATİSTİKLER ---
+    with tab_ist:
+        if len(istatistikler) < 2:
+            st.info("Maç istatistikleri henüz oluşmadı.")
+        else:
+            ev_stats = {s["type"]: s["value"] for s in istatistikler[0].get("statistics", [])}
+            dep_stats = {s["type"]: s["value"] for s in istatistikler[1].get("statistics", [])}
+
+            gosterilecekler = [
+                ("Ball Possession", "Topla Oynama"),
+                ("Total Shots", "Toplam Şut"),
+                ("Shots on Goal", "İsabetli Şut"),
+                ("Corner Kicks", "Korner"),
+                ("Fouls", "Faul"),
+                ("Offsides", "Ofsayt"),
+                ("Yellow Cards", "Sarı Kart"),
+                ("Red Cards", "Kırmızı Kart"),
+                ("expected_goals", "Gol Beklentisi (xG)"),
+            ]
+
+            for api_ad, tr_ad in gosterilecekler:
+                v1 = ev_stats.get(api_ad)
+                v2 = dep_stats.get(api_ad)
+                if v1 is None and v2 is None:
+                    continue
+                v1_str = "0" if v1 is None else str(v1)
+                v2_str = "0" if v2 is None else str(v2)
+                st.markdown(
+                    f"""
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 4px; border-bottom:1px solid rgba(128,128,128,0.2); font-size:13px;">
+                        <b style="width:25%; text-align:left;">{v1_str}</b>
+                        <span style="width:50%; text-align:center; opacity:0.85;">{tr_ad}</span>
+                        <b style="width:25%; text-align:right;">{v2_str}</b>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+    # --- 3. KADROLAR ---
+    with tab_kadro:
         if not kadrolar:
             st.info("Kadro bilgisi henüz açıklanmadı (genelde maçtan 45-60 dk önce düşer).")
         else:
@@ -371,7 +476,8 @@ def detaylari_ciz(fixture_id):
                                 oyuncu = p["player"]
                                 st.write(f"`{oyuncu.get('number', '-')}` {oyuncu['name']}")
 
-    with tab2:
+    # --- 4. OYUNCU PUANLARI ---
+    with tab_puan:
         if not oyuncular:
             st.info("Oyuncu puanları maç başladıktan sonra oluşur.")
         else:
@@ -438,9 +544,9 @@ def mac_karti_ciz(mac, favoriler):
             if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
                 acik_maclar.remove(mac["id"])
                 st.rerun()
-            detaylari_ciz(mac["id"])
+            detaylari_ciz(mac)
         else:
-            if st.button("📋 Kadro ve Puanları Gör", key=f"detay_{mac['id']}", use_container_width=True):
+            if st.button("📊 Maç Detaylarını Gör", key=f"detay_{mac['id']}", use_container_width=True):
                 acik_maclar.add(mac["id"])
                 st.rerun()
 
