@@ -23,6 +23,7 @@ st.markdown(
 
         /* Modern Koyu Spor Temalı Arka Plan */
         .stApp {
+            color: #f9fafb !important;
             background-color: #0b0f19;
             background-image:
                 radial-gradient(circle at 15% 15%, rgba(255, 75, 75, 0.14) 0%, transparent 40%),
@@ -30,6 +31,9 @@ st.markdown(
                 radial-gradient(circle at 50% 90%, rgba(46, 204, 113, 0.08) 0%, transparent 45%),
                 linear-gradient(180deg, #0b0f19 0%, #111827 50%, #0b0f19 100%);
             background-attachment: fixed;
+        }
+        .stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp td, .stApp th, .stApp label {
+            color: #ffffff !important;
         }
 
         /* Kartlara Hafif Cam Efekti (Glassmorphism) */
@@ -602,17 +606,17 @@ def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum
         rozet_html = f"<span class='durum-rozet rozet-live'><span class='live-dot'></span>{alt_yazi}</span>"
     elif durum == "post":
         serit_renk = "#666666"
-        skor_renk = "inherit"
+        skor_renk = "#ffffff"
         rozet_html = f"<span class='durum-rozet rozet-post'>{alt_yazi}</span>"
     else:
         serit_renk = "#3498db"
-        skor_renk = "#9ca3af"
+        skor_renk = "#d1d5db"
         rozet_html = f"<span class='durum-rozet rozet-pre'>{alt_yazi}</span>"
 
     return f"""
     <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 4px 4px 8px; border-left:4px solid {serit_renk}; border-radius:4px;">
         <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:6px; text-align:right;">
-            <span style="font-weight:600; font-size:13.5px;">{ev_yildiz}{ev}</span>
+            <span style="font-weight:600; font-size:13.5px; color:#ffffff;">{ev_yildiz}{ev}</span>
             {ev_img}
         </div>
         <div style="min-width:74px; text-align:center; padding:0 4px;">
@@ -621,7 +625,7 @@ def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum
         </div>
         <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:6px; text-align:left;">
             {dep_img}
-            <span style="font-weight:600; font-size:13.5px;">{dep}{dep_yildiz}</span>
+            <span style="font-weight:600; font-size:13.5px; color:#ffffff;">{dep}{dep_yildiz}</span>
         </div>
     </div>
     """
