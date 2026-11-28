@@ -753,15 +753,28 @@ with ana_tab1:
                         favorileri_kaydet(favoriler)
                         st.rerun()
 
-                if not gunun_maclari:
+                                if not gunun_maclari:
                     st.info("Bu tarih ve lig filtresi için futbol maçı bulunamadı.")
                 else:
-                    favori_maclar = [m for m in gunun_maclari if m["ev"] in favoriler["futbol"] or m["deplasman"] in favoriler["futbol"]]
-                    diger_maclar = [m for m in gunun_maclari if m not in favori_maclar]
+                    favori_maclar = [
+                        m for m in gunun_maclari
+                        if m["ev"] in favoriler["futbol"] or m["deplasman"] in favoriler["futbol"]
+                    ]
+                    kalan_maclar = [m for m in gunun_maclari if m not in favori_maclar]
+
+                    canli_maclar = [m for m in kalan_maclar if m.get("durum") == "live"]
+                    diger_maclar = [m for m in kalan_maclar if m.get("durum") != "live"]
 
                     if favori_maclar:
                         st.subheader("⭐ Favori Maçlarım")
                         for mac in favori_maclar:
+                            st.caption(mac["lig"])
+                            mac_karti_ciz(mac, favoriler["futbol"])
+                        st.divider()
+
+                    if canli_maclar:
+                        st.subheader("🔴 Canlı Maçlar")
+                        for mac in canli_maclar:
                             st.caption(mac["lig"])
                             mac_karti_ciz(mac, favoriler["futbol"])
                         st.divider()
