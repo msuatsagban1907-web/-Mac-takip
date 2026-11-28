@@ -7,7 +7,7 @@ import streamlit as st
 
 st.set_page_config(page_title="Maç & F1 Takip", page_icon="⚽", layout="centered")
 
-# --- MOBİL UYGULAMA GÖRÜNÜMÜ CSS ---
+# --- MOBİL UYGULAMA GÖRÜNÜMÜ VE CANLI ANİMASYON CSS ---
 st.markdown(
     """
     <style>
@@ -20,6 +20,31 @@ st.markdown(
             padding-top: 1.5rem !important;
             padding-bottom: 2rem !important;
         }
+        @keyframes pulse-live {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.35; transform: scale(0.8); }
+        }
+        .live-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background-color: #ff4b4b;
+            border-radius: 50%;
+            margin-right: 4px;
+            vertical-align: middle;
+            animation: pulse-live 1.2s ease-in-out infinite;
+        }
+        .durum-rozet {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 999px;
+            margin-top: 2px;
+        }
+        .rozet-live { background: rgba(255, 75, 75, 0.16); color: #ff4b4b; }
+        .rozet-pre  { background: rgba(52, 152, 219, 0.16); color: #5dade2; }
+        .rozet-post { background: rgba(128, 128, 128, 0.18); color: #aaa; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -131,6 +156,16 @@ def favorileri_kaydet(favoriler):
         pass
 
 
+def favori_degistir(kategori, isim):
+    fav_liste = st.session_state["favoriler"][kategori]
+    if isim in fav_liste:
+        fav_liste.remove(isim)
+    else:
+        fav_liste.append(isim)
+    favorileri_kaydet(st.session_state["favoriler"])
+    st.rerun()
+
+
 # --- FUTBOL API FONKSİYONLARI ---
 @st.cache_data(ttl=300)
 def gunun_maclarini_getir(tarih_str):
@@ -156,16 +191,20 @@ def gunun_maclarini_getir(tarih_str):
         if status == "NS":
             saat_bilgisi = datetime.fromisoformat(fixture["date"]).strftime("%H:%M")
             skor = "vs"
+            durum = "pre"
         elif status in ("FT", "AET", "PEN"):
             saat_bilgisi = "MS"
             skor = f"{goals['home']} - {goals['away']}"
+            durum = "post"
         elif status in ("1H", "2H", "HT", "ET", "P"):
             dakika = fixture["status"].get("elapsed")
-            saat_bilgisi = f"🔴 {dakika}'" if dakika else f"🔴 {status}"
+            saat_bilgisi = f"{dakika}'" if dakika else status
             skor = f"{goals['home']} - {goals['away']}"
+            durum = "live"
         else:
             saat_bilgisi = status
             skor = "vs"
+            durum = "pre"
 
         venue = fixture.get("venue") or {}
         stadyum_adi = venue.get("name") or ""
@@ -176,6 +215,7 @@ def gunun_maclarini_getir(tarih_str):
             "id": fixture["id"],
             "lig": LIGLER[lig_id],
             "saat": saat_bilgisi,
+            "durum": durum,
             "ev": teams["home"]["name"],
             "ev_logo": teams["home"].get("logo", ""),
             "deplasman": teams["away"]["name"],
@@ -284,19 +324,22 @@ def eleme_turlarini_getir(lig_id, sezon):
             ev_sahibi = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
             deplasman = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
 
-            durum = comp["status"]["type"]["state"]
+            durum_api = comp["status"]["type"]["state"]
             dt_utc = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
             dt_tr = dt_utc.astimezone(TR_TZ)
 
-            if durum == "pre":
+            if durum_api == "pre":
                 skor = "vs"
                 zaman = dt_tr.strftime("%d.%m %H:%M")
-            elif durum == "post":
+                durum = "pre"
+            elif durum_api == "post":
                 skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
                 zaman = f"MS ({dt_tr.strftime('%d.%m')})"
+                durum = "post"
             else:
                 skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
-                zaman = f"🔴 {comp['status']['displayClock']}"
+                zaman = comp["status"]["displayClock"]
+                durum = "live"
 
             turlar.setdefault(tur_baslik, []).append({
                 "ev": ev_sahibi["team"]["displayName"],
@@ -305,6 +348,7 @@ def eleme_turlarini_getir(lig_id, sezon):
                 "dep_logo": deplasman["team"].get("logo", ""),
                 "skor": skor,
                 "zaman": zaman,
+                "durum": durum,
             })
         return turlar, None
     except Exception as ex:
@@ -519,20 +563,34 @@ def detaylari_ciz(mac):
                 st.divider()
 
 
-def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler):
+def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum="pre"):
     ev_yildiz = "⭐ " if ev in favoriler else ""
     dep_yildiz = " ⭐" if dep in favoriler else ""
     ev_img = f"<img src='{ev_logo}' width='26' height='26' style='object-fit:contain;'>" if ev_logo else ""
     dep_img = f"<img src='{dep_logo}' width='26' height='26' style='object-fit:contain;'>" if dep_logo else ""
+
+    if durum == "live":
+        serit_renk = "#ff4b4b"
+        skor_renk = "#ff4b4b"
+        rozet_html = f"<span class='durum-rozet rozet-live'><span class='live-dot'></span>{alt_yazi}</span>"
+    elif durum == "post":
+        serit_renk = "#666666"
+        skor_renk = "inherit"
+        rozet_html = f"<span class='durum-rozet rozet-post'>{alt_yazi}</span>"
+    else:
+        serit_renk = "#3498db"
+        skor_renk = "#888888"
+        rozet_html = f"<span class='durum-rozet rozet-pre'>{alt_yazi}</span>"
+
     return f"""
-    <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 0;">
+    <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 6px 6px 10px; border-left:4px solid {serit_renk}; border-radius:4px;">
         <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:8px; text-align:right;">
             <span style="font-weight:600; font-size:14px;">{ev_yildiz}{ev}</span>
             {ev_img}
         </div>
-        <div style="min-width:78px; text-align:center; padding:0 6px;">
-            <div style="font-weight:700; font-size:15px; color:#ff4b4b;">{skor}</div>
-            <div style="font-size:11px; color:#888;">{alt_yazi}</div>
+        <div style="min-width:82px; text-align:center; padding:0 6px;">
+            <div style="font-weight:700; font-size:16px; color:{skor_renk};">{skor}</div>
+            <div>{rozet_html}</div>
         </div>
         <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:8px; text-align:left;">
             {dep_img}
@@ -545,20 +603,52 @@ def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler):
 def mac_karti_ciz(mac, favoriler):
     with st.container(border=True):
         st.markdown(
-            mac_satiri_html(mac["ev"], mac.get("ev_logo", ""), mac["deplasman"], mac.get("dep_logo", ""), mac["skor"], mac["saat"], favoriler),
+            mac_satiri_html(
+                mac["ev"],
+                mac.get("ev_logo", ""),
+                mac["deplasman"],
+                mac.get("dep_logo", ""),
+                mac["skor"],
+                mac["saat"],
+                favoriler,
+                durum=mac.get("durum", "pre"),
+            ),
             unsafe_allow_html=True,
         )
 
         acik_maclar = st.session_state.setdefault("acik_maclar", set())
+        ev_fav = mac["ev"] in favoriler
+        dep_fav = mac["deplasman"] in favoriler
+
+        b1, b2, b3 = st.columns([1, 4, 1])
+        with b1:
+            if st.button(
+                "⭐" if ev_fav else "☆",
+                key=f"fav_ev_{mac['id']}",
+                use_container_width=True,
+                help=f"{mac['ev']} favorilerden çıkar" if ev_fav else f"{mac['ev']} favorilere ekle",
+            ):
+                favori_degistir("futbol", mac["ev"])
+        with b2:
+            if mac["id"] in acik_maclar:
+                if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
+                    acik_maclar.remove(mac["id"])
+                    st.rerun()
+            else:
+                if st.button("📊 Maç Detayları", key=f"detay_{mac['id']}", use_container_width=True):
+                    acik_maclar.add(mac["id"])
+                    st.rerun()
+        with b3:
+            if st.button(
+                "⭐" if dep_fav else "☆",
+                key=f"fav_dep_{mac['id']}",
+                use_container_width=True,
+                help=f"{mac['deplasman']} favorilerden çıkar" if dep_fav else f"{mac['deplasman']} favorilere ekle",
+            ):
+                favori_degistir("futbol", mac["deplasman"])
+
         if mac["id"] in acik_maclar:
-            if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
-                acik_maclar.remove(mac["id"])
-                st.rerun()
             detaylari_ciz(mac)
-        else:
-            if st.button("📊 Maç Detaylarını Gör", key=f"detay_{mac['id']}", use_container_width=True):
-                acik_maclar.add(mac["id"])
-                st.rerun()
 
 
 # --- ANA UYGULAMA ---
@@ -729,7 +819,16 @@ with ana_tab1:
                     for m in tur_maclari:
                         with st.container(border=True):
                             st.markdown(
-                                mac_satiri_html(m["ev"], m["ev_logo"], m["deplasman"], m["dep_logo"], m["skor"], m["zaman"], favoriler["futbol"]),
+                                mac_satiri_html(
+                                    m["ev"],
+                                    m["ev_logo"],
+                                    m["deplasman"],
+                                    m["dep_logo"],
+                                    m["skor"],
+                                    m["zaman"],
+                                    favoriler["futbol"],
+                                    durum=m.get("durum", "pre"),
+                                ),
                                 unsafe_allow_html=True,
                             )
 
