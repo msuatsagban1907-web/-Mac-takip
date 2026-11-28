@@ -36,6 +36,23 @@ st.markdown(
             color: #ffffff !important;
         }
 
+        /* Butonları koyu temaya uyumlu hale getir */
+        .stButton > button {
+            background-color: rgba(255, 255, 255, 0.08) !important;
+            color: #ffffff !important;
+            border: 1px solid rgba(255, 255, 255, 0.18) !important;
+            border-radius: 10px !important;
+        }
+        .stButton > button:hover {
+            background-color: rgba(255, 255, 255, 0.16) !important;
+            border-color: rgba(255, 255, 255, 0.35) !important;
+        }
+        /* Küçük yıldız butonları şeffaf kalsın */
+        .stButton > button[kind="tertiary"] {
+            background-color: transparent !important;
+            border: none !important;
+        }
+
         /* Kartlara Hafif Cam Efekti (Glassmorphism) */
         [data-testid="stVerticalBlockBorderWrapper"] {
             background: rgba(20, 26, 40, 0.72) !important;
@@ -491,7 +508,7 @@ def detaylari_ciz(mac):
                 st.markdown(
                     f"""
                     <div style="display:flex; justify-content:{'flex-start' if ev_mi else 'flex-end'}; margin:6px 0;">
-                        <div style="text-align:{hiza}; font-size:13px; background:rgba(255,255,255,0.06); padding:6px 10px; border-radius:8px; max-width:88%;">
+                        <div style="text-align:{hiza}; font-size:13px; background:rgba(255,255,255,0.06); padding:6px 10px; border-radius:8px; max-width:88%; color:#ffffff;">
                             <span style="color:#ff4b4b; font-weight:700;">{dk_str}</span> · <span style="opacity:0.7; font-size:11px;">{takim}</span><br>
                             {metin}
                         </div>
@@ -529,7 +546,7 @@ def detaylari_ciz(mac):
                 v2_str = "0" if v2 is None else str(v2)
                 st.markdown(
                     f"""
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 4px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:13px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 4px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:13px; color:#ffffff;">
                         <b style="width:25%; text-align:left;">{v1_str}</b>
                         <span style="width:50%; text-align:center; opacity:0.85;">{tr_ad}</span>
                         <b style="width:25%; text-align:right;">{v2_str}</b>
@@ -753,7 +770,7 @@ with ana_tab1:
                         favorileri_kaydet(favoriler)
                         st.rerun()
 
-                                if not gunun_maclari:
+                if not gunun_maclari:
                     st.info("Bu tarih ve lig filtresi için futbol maçı bulunamadı.")
                 else:
                     favori_maclar = [
