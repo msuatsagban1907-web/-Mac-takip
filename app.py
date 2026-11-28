@@ -341,6 +341,16 @@ def f1_yaris_sonucu_getir(yil, round_no):
         return []
 
 
+@st.cache_data(ttl=600)
+def f1_siralama_sonucu_getir(yil, round_no):
+    try:
+        r = requests.get(f"{F1_API_URL}/{yil}/{round_no}/qualifying.json", timeout=15)
+        races = r.json()["MRData"]["RaceTable"]["Races"]
+        return races[0]["QualifyingResults"] if races else []
+    except Exception:
+        return []
+
+
 @st.cache_data(ttl=3600)
 def f1_puan_durumu_getir(yil):
     try:
@@ -598,6 +608,11 @@ with ana_tab1:
         f_tab1, f_tab2, f_tab3 = st.tabs(["📅 Maçlar", "🏆 Puan Durumu", "⚔️ Eleme Turları"])
 
         with f_tab1:
+            if st.button("🔄 Skorları Yenile", use_container_width=True):
+                gunun_maclarini_getir.clear()
+                mac_detaylarini_getir.clear()
+                st.rerun()
+
             maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y-%m-%d"))
             if hata:
                 st.error(f"API Hatası: {hata}")
@@ -773,11 +788,17 @@ with ana_tab2:
             st.info(f"{yil} sezonu için F1 takvimi bulunamadı.")
         else:
             acik_f1 = st.session_state.setdefault("acik_f1", set())
+            bugun = date.today()
             for yaris in yarislar:
                 y_tarih, y_saat = utc_to_tr(yaris.get("date"), yaris.get("time"))
+                q_tarih, _ = utc_to_tr(
+                    yaris.get("Qualifying", {}).get("date"),
+                    yaris.get("Qualifying", {}).get("time"),
+                )
                 r_no = yaris["round"]
-                tamamlandi = y_tarih and y_tarih <= date.today()
-                durum_ikon = "✅" if tamamlandi else "⏳"
+                yaris_tamamlandi = bool(y_tarih and y_tarih <= bugun)
+                siralama_tamamlandi = bool(q_tarih and q_tarih <= bugun) or yaris_tamamlandi
+                durum_ikon = "✅" if yaris_tamamlandi else ("🟡" if siralama_tamamlandi else "⏳")
 
                 with st.container(border=True):
                     c1, c2 = st.columns([3, 1.5])
@@ -785,23 +806,39 @@ with ana_tab2:
                     c1.caption(f"📍 {yaris['Circuit']['circuitName']}")
                     c2.markdown(f"<div style='text-align: right;'><b>{y_tarih.strftime('%d.%m.%Y') if y_tarih else '-'}</b><br>{y_saat}</div>", unsafe_allow_html=True)
 
-                    if tamamlandi:
+                    if siralama_tamamlandi:
                         if r_no in acik_f1:
                             if st.button("Sonuçları Gizle", key=f"f1_kapat_{r_no}", use_container_width=True):
                                 acik_f1.remove(r_no)
                                 st.rerun()
-                            sonuclar = f1_yaris_sonucu_getir(yil, r_no)
-                            if not sonuclar:
-                                st.caption("Sonuçlar henüz sisteme düşmedi.")
-                            else:
-                                for s in sonuclar:
-                                    isim = f"{s['Driver']['givenName']} {s['Driver']['familyName']}"
-                                    yildiz = "⭐ " if isim in favoriler["f1"] else ""
-                                    takim = s["Constructor"]["name"]
-                                    puan = s["points"]
-                                    st.write(f"**{s['position']}.** {yildiz}{isim} *({takim})* — **{puan} puan**")
+
+                            tab_yaris, tab_siralama = st.tabs(["🏁 Yarış", "⏱️ Sıralama"])
+
+                            with tab_yaris:
+                                sonuclar = f1_yaris_sonucu_getir(yil, r_no)
+                                if not sonuclar:
+                                    st.caption("Yarış sonuçları henüz sisteme düşmedi.")
+                                else:
+                                    for s in sonuclar:
+                                        isim = f"{s['Driver']['givenName']} {s['Driver']['familyName']}"
+                                        yildiz = "⭐ " if isim in favoriler["f1"] else ""
+                                        takim = s["Constructor"]["name"]
+                                        puan = s["points"]
+                                        st.write(f"**{s['position']}.** {yildiz}{isim} *({takim})* — **{puan} puan**")
+
+                            with tab_siralama:
+                                q_sonuclar = f1_siralama_sonucu_getir(yil, r_no)
+                                if not q_sonuclar:
+                                    st.caption("Sıralama turları sonuçları henüz sisteme düşmedi.")
+                                else:
+                                    for q in q_sonuclar:
+                                        isim = f"{q['Driver']['givenName']} {q['Driver']['familyName']}"
+                                        yildiz = "⭐ " if isim in favoriler["f1"] else ""
+                                        takim = q["Constructor"]["name"]
+                                        derece = q.get("Q3") or q.get("Q2") or q.get("Q1") or "-"
+                                        st.write(f"**{q['position']}.** {yildiz}{isim} *({takim})* — `{derece}`")
                         else:
-                            if st.button("🏁 Yarış Sonuçlarını Gör", key=f"f1_ac_{r_no}", use_container_width=True):
+                            if st.button("🏁 Sonuçları Gör", key=f"f1_ac_{r_no}", use_container_width=True):
                                 acik_f1.add(r_no)
                                 st.rerun()
 
