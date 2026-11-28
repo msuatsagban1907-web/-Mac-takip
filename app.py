@@ -214,6 +214,28 @@ def favori_degistir(kategori, isim):
     st.rerun()
 
 
+# --- TAKIM İSMİ EŞLEŞTİRME (SIRALAMA İÇİN) ---
+def _isim_temizle(ad):
+    ceviri = str.maketrans("çğıöşüÇĞİÖŞÜéèêáàâíìîóòôúùûñ", "cgiosucgiosueeeaaaiiiooouuun")
+    temiz = ad.translate(ceviri).lower()
+    for ek in [" fc", " sk", " fk", " cf", " ac", " sc", " afc", "fc ", "ac ", "as ", "cd ", "rc ", "sd "]:
+        temiz = temiz.replace(ek, " ")
+    return " ".join(temiz.split())
+
+
+def takim_sira_bul(takim_adi, sira_sozlugu):
+    if not sira_sozlugu:
+        return None
+    if takim_adi in sira_sozlugu:
+        return sira_sozlugu[takim_adi]
+    hedef = _isim_temizle(takim_adi)
+    for k, sira in sira_sozlugu.items():
+        k_temiz = _isim_temizle(k)
+        if hedef == k_temiz or hedef in k_temiz or k_temiz in hedef:
+            return sira
+    return None
+
+
 # --- FUTBOL API FONKSİYONLARI ---
 @st.cache_data(ttl=300)
 def gunun_maclarini_getir(tarih_str):
@@ -611,9 +633,14 @@ def detaylari_ciz(mac):
                 st.divider()
 
 
-def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum="pre", yildiz_goster=False):
+def mac_satiri_html(
+    ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler,
+    durum="pre", yildiz_goster=False, ev_sira=None, dep_sira=None
+):
     ev_yildiz = "⭐ " if (yildiz_goster and ev in favoriler) else ""
     dep_yildiz = " ⭐" if (yildiz_goster and dep in favoriler) else ""
+    ev_sira_html = f"<span style='font-size:11px; color:#9ca3af; font-weight:500; margin-right:4px;'>({ev_sira}.)</span>" if ev_sira else ""
+    dep_sira_html = f"<span style='font-size:11px; color:#9ca3af; font-weight:500; margin-left:4px;'>({dep_sira}.)</span>" if dep_sira else ""
     ev_img = f"<img src='{ev_logo}' width='24' height='24' style='object-fit:contain;'>" if ev_logo else ""
     dep_img = f"<img src='{dep_logo}' width='24' height='24' style='object-fit:contain;'>" if dep_logo else ""
 
@@ -633,7 +660,7 @@ def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum
     return f"""
     <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 4px 4px 8px; border-left:4px solid {serit_renk}; border-radius:4px;">
         <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:6px; text-align:right;">
-            <span style="font-weight:600; font-size:13.5px; color:#ffffff;">{ev_yildiz}{ev}</span>
+            <span style="font-weight:600; font-size:13.5px; color:#ffffff;">{ev_yildiz}{ev_sira_html}{ev}</span>
             {ev_img}
         </div>
         <div style="min-width:74px; text-align:center; padding:0 4px;">
@@ -642,16 +669,20 @@ def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum
         </div>
         <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:6px; text-align:left;">
             {dep_img}
-            <span style="font-weight:600; font-size:13.5px; color:#ffffff;">{dep}{dep_yildiz}</span>
+            <span style="font-weight:600; font-size:13.5px; color:#ffffff;">{dep}{dep_sira_html}{dep_yildiz}</span>
         </div>
     </div>
     """
 
 
-def mac_karti_ciz(mac, favoriler):
+def mac_karti_ciz(mac, favoriler, siralama_map=None):
     with st.container(border=True):
         ev_fav = mac["ev"] in favoriler
         dep_fav = mac["deplasman"] in favoriler
+
+        lig_siralamasi = (siralama_map or {}).get(mac["lig"], {})
+        ev_sira = takim_sira_bul(mac["ev"], lig_siralamasi)
+        dep_sira = takim_sira_bul(mac["deplasman"], lig_siralamasi)
 
         c_sol, c_orta, c_sag = st.columns([0.7, 6.6, 0.7], vertical_alignment="center")
         with c_sol:
@@ -674,6 +705,8 @@ def mac_karti_ciz(mac, favoriler):
                     favoriler,
                     durum=mac.get("durum", "pre"),
                     yildiz_goster=False,
+                    ev_sira=ev_sira,
+                    dep_sira=dep_sira,
                 ),
                 unsafe_allow_html=True,
             )
@@ -756,6 +789,13 @@ with ana_tab1:
             else:
                 gunun_maclari = [m for m in maclar if m["lig"] in secilen_ligler]
 
+                # O gün maçı olan liglerin puan sıralamasını hazırla
+                siralama_map = {}
+                for lig_adi in {m["lig"] for m in gunun_maclari}:
+                    p_liste, _ = lig_puan_durumu_getir(LIG_AD_TO_ID[lig_adi], sezon)
+                    if p_liste:
+                        siralama_map[lig_adi] = {s["team"]["name"]: s["rank"] for s in p_liste}
+
                 with st.sidebar:
                     st.divider()
                     st.header("⭐ Favori Futbol Takımları")
@@ -786,14 +826,14 @@ with ana_tab1:
                         st.subheader("⭐ Favori Maçlarım")
                         for mac in favori_maclar:
                             st.caption(mac["lig"])
-                            mac_karti_ciz(mac, favoriler["futbol"])
+                            mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
                         st.divider()
 
                     if canli_maclar:
                         st.subheader("🔴 Canlı Maçlar")
                         for mac in canli_maclar:
                             st.caption(mac["lig"])
-                            mac_karti_ciz(mac, favoriler["futbol"])
+                            mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
                         st.divider()
 
                     for lig in secilen_ligler:
@@ -801,7 +841,7 @@ with ana_tab1:
                         if lig_maclari:
                             st.subheader(lig)
                             for mac in lig_maclari:
-                                mac_karti_ciz(mac, favoriler["futbol"])
+                                mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
 
         with f_tab2:
             secilen_puan_ligi = st.selectbox("Lig Seç", list(LIGLER.values()))
