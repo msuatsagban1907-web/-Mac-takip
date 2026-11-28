@@ -390,27 +390,44 @@ with ana_tab1:
                 st.error(f"API Hatası: {p_hata}")
             elif not puan_listesi:
                 st.info("Bu lig ve sezon için puan durumu bulunamadı.")
-            else:
-                tablo = []
+                        else:
+                satirlar = ""
                 for s in puan_listesi:
                     takim_adi = s["team"]["name"]
+                    logo = s["team"].get("logo", "")
                     yildiz = "⭐ " if takim_adi in favoriler["futbol"] else ""
-                    tablo.append({
-                        "#": s["rank"],
-                        "Logo": s["team"].get("logo", ""),
-                        "Takım": f"{yildiz}{takim_adi}",
-                        "O": s["all"]["played"],
-                        "G": s["all"]["win"],
-                        "B": s["all"]["draw"],
-                        "M": s["all"]["lose"],
-                        "Av": s["goalsDiff"],
-                        "P": s["points"],
-                    })
-                st.dataframe(
-                    tablo,
-                    hide_index=True,
-                    use_container_width=True,
-                    column_config={"Logo": st.column_config.ImageColumn("", width="small")},
+                    logo_html = f"<img src='{logo}' width='20' height='20' style='object-fit:contain; vertical-align:middle; margin-right:6px;'>" if logo else ""
+                    av = s["goalsDiff"]
+                    av_str = f"+{av}" if av > 0 else str(av)
+
+                    satirlar += f"""
+                    <tr style="border-bottom: 1px solid rgba(128,128,128,0.2);">
+                        <td style="padding:8px 4px; text-align:center; width:26px;"><b>{s['rank']}</b></td>
+                        <td style="padding:8px 4px; text-align:left;">{logo_html}{yildiz}{takim_adi}</td>
+                        <td style="padding:8px 4px; text-align:center; width:34px;">{s['all']['played']}</td>
+                        <td style="padding:8px 4px; text-align:center; width:38px;">{av_str}</td>
+                        <td style="padding:8px 4px; text-align:center; width:36px;"><b>{s['points']}</b></td>
+                    </tr>
+                    """
+
+                st.markdown(
+                    f"""
+                    <table style="width:100%; border-collapse:collapse; font-size:14px;">
+                        <thead>
+                            <tr style="border-bottom: 2px solid rgba(128,128,128,0.4); font-size:12px; opacity:0.8;">
+                                <th style="padding:6px 4px; text-align:center;">#</th>
+                                <th style="padding:6px 4px; text-align:left;">Takım</th>
+                                <th style="padding:6px 4px; text-align:center;">O</th>
+                                <th style="padding:6px 4px; text-align:center;">Av</th>
+                                <th style="padding:6px 4px; text-align:center;">P</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {satirlar}
+                        </tbody>
+                    </table>
+                    """,
+                    unsafe_allow_html=True,
                 )
 
 # ==================== FORMULA 1 SEKMESİ ====================
