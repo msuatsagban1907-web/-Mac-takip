@@ -5,6 +5,63 @@ import requests
 import streamlit as st
 
 st.set_page_config(page_title="Maç & F1 Takip", page_icon="⚽", layout="centered")
+if "acilis_gosterildi" not in st.session_state:
+    st.session_state["acilis_gosterildi"] = True
+    import base64
+
+    logo_yolu, mime = None, None
+    for dosya, tip in [("logo.jpg", "image/jpeg"), ("logo.png", "image/png"), ("logo.png.jpg", "image/jpeg")]:
+        if os.path.exists(dosya):
+            logo_yolu, mime = dosya, tip
+            break
+
+    if logo_yolu:
+        with open(logo_yolu, "rb") as f:
+            logo_b64 = base64.b64encode(f.read()).decode()
+        st.markdown(
+            f"""
+            <style>
+                @keyframes nefes {{
+                    0%, 100% {{ transform: scale(1); }}
+                    50% {{ transform: scale(1.06); }}
+                }}
+                @keyframes kapat {{
+                    0% {{ opacity: 1; visibility: visible; }}
+                    100% {{ opacity: 0; visibility: hidden; pointer-events: none; }}
+                }}
+                .splash-ekran {{
+                    position: fixed;
+                    inset: 0;
+                    z-index: 999999;
+                    background-color: #0e1117;
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 16px;
+                    animation: kapat 0.4s ease 1.5s forwards;
+                }}
+                .splash-ekran img {{
+                    width: 120px;
+                    height: 120px;
+                    border-radius: 26px;
+                    animation: nefes 1.2s ease-in-out infinite;
+                    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+                }}
+                .splash-ekran span {{
+                    color: #ffffff;
+                    font-size: 18px;
+                    font-weight: 600;
+                    letter-spacing: 0.5px;
+                }}
+            </style>
+            <div class="splash-ekran">
+                <img src="data:{mime};base64,{logo_b64}">
+                <span>Maç & F1 Takip</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 st.markdown(
     """
     <style>
