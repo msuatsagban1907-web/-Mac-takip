@@ -86,7 +86,9 @@ def gunun_maclarini_getir(tarih_str):
             "lig": LIGLER[lig_id],
             "saat": saat_bilgisi,
             "ev": teams["home"]["name"],
+            "ev_logo": teams["home"].get("logo", ""),
             "deplasman": teams["away"]["name"],
+            "dep_logo": teams["away"].get("logo", ""),
             "skor": skor,
         })
 
@@ -187,7 +189,9 @@ def detaylari_ciz(fixture_id):
             c1, c2 = st.columns(2)
             for col, takim in zip([c1, c2], kadrolar):
                 with col:
-                    st.markdown(f"**{takim['team']['name']}**")
+                    logo = takim["team"].get("logo", "")
+                    logo_html = f"<img src='{logo}' width='22' style='vertical-align:middle; margin-right:6px;'>" if logo else ""
+                    st.markdown(f"{logo_html}<b>{takim['team']['name']}</b>", unsafe_allow_html=True)
                     if takim.get("formation"):
                         st.caption(f"Diziliş: {takim['formation']}")
                     st.markdown("*İlk 11:*")
@@ -205,7 +209,9 @@ def detaylari_ciz(fixture_id):
             st.info("Oyuncu puanları maç başladıktan sonra oluşur.")
         else:
             for takim_blok in oyuncular:
-                st.markdown(f"**{takim_blok['team']['name']}**")
+                logo = takim_blok["team"].get("logo", "")
+                logo_html = f"<img src='{logo}' width='22' style='vertical-align:middle; margin-right:6px;'>" if logo else ""
+                st.markdown(f"{logo_html}<b>{takim_blok['team']['name']}</b>", unsafe_allow_html=True)
                 liste = []
                 for p in takim_blok.get("players", []):
                     stats = p["statistics"][0] if p.get("statistics") else {}
@@ -233,13 +239,29 @@ def detaylari_ciz(fixture_id):
 def mac_karti_ciz(mac, favoriler):
     ev_yildiz = "⭐ " if mac["ev"] in favoriler else ""
     dep_yildiz = " ⭐" if mac["deplasman"] in favoriler else ""
+    ev_logo = f"<img src='{mac['ev_logo']}' width='28' height='28' style='object-fit:contain;'>" if mac.get("ev_logo") else ""
+    dep_logo = f"<img src='{mac['dep_logo']}' width='28' height='28' style='object-fit:contain;'>" if mac.get("dep_logo") else ""
 
     with st.container(border=True):
-        col1, col2, col3, col4 = st.columns([1.3, 3, 1.4, 3])
-        col1.caption(mac["saat"])
-        col2.markdown(f"<div style='text-align: right;'><b>{ev_yildiz}{mac['ev']}</b></div>", unsafe_allow_html=True)
-        col3.markdown(f"<div style='text-align: center; color: #ff4b4b;'><b>{mac['skor']}</b></div>", unsafe_allow_html=True)
-        col4.markdown(f"<div style='text-align: left;'><b>{mac['deplasman']}{dep_yildiz}</b></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"""
+            <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 0;">
+                <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:8px; text-align:right;">
+                    <span style="font-weight:600; font-size:15px;">{ev_yildiz}{mac['ev']}</span>
+                    {ev_logo}
+                </div>
+                <div style="min-width:78px; text-align:center; padding:0 8px;">
+                    <div style="font-weight:700; font-size:16px; color:#ff4b4b;">{mac['skor']}</div>
+                    <div style="font-size:12px; color:#888;">{mac['saat']}</div>
+                </div>
+                <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:8px; text-align:left;">
+                    {dep_logo}
+                    <span style="font-weight:600; font-size:15px;">{mac['deplasman']}{dep_yildiz}</span>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
         acik_maclar = st.session_state.setdefault("acik_maclar", set())
         if mac["id"] in acik_maclar:
@@ -258,191 +280,12 @@ st.title("🏆 Maç & F1 Takip")
 
 if "favoriler" not in st.session_state:
     st.session_state["favoriler"] = favorileri_yukle()
+if "secilen_tarih" not in st.session_state:
+    st.session_state["secilen_tarih"] = date.today()
 
 favoriler = st.session_state["favoriler"]
 
-with st.sidebar:
-    st.header("Genel Ayarlar")
-    secilen_tarih = st.date_input("Tarih Seç", value=date.today())
-    secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.values()), default=list(LIGLER.values()))
-
-ana_tab1, ana_tab2 = st.tabs(["⚽ Futbol", "🏎️ Formula 1"])
-
-# ==================== FUTBOL SEKMESİ ====================
-with ana_tab1:
-    if not API_KEY:
-        st.error("API_KEY bulunamadı. Streamlit Cloud > Settings > Secrets bölümünden eklemelisin.")
-    else:
-        f_tab1, f_tab2 = st.tabs(["📅 Maçlar", "🏆 Puan Durumu"])
-
-        with f_tab1:
-            maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y-%m-%d"))
-            if hata:
-                st.error(f"API Hatası: {hata}")
-            else:
-                gunun_maclari = [m for m in maclar if m["lig"] in secilen_ligler]
-
-                with st.sidebar:
-                    st.divider()
-                    st.header("⭐ Favori Futbol Takımları")
-                    gunun_takimlari = sorted({m["ev"] for m in maclar} | {m["deplasman"] for m in maclar} | set(favoriler["futbol"]))
-                    yeni_futbol_fav = st.multiselect(
-                        "Üstte sabitlenecek takımlar:",
-                        options=gunun_takimlari,
-                        default=favoriler["futbol"],
-                    )
-                    if yeni_futbol_fav != favoriler["futbol"]:
-                        favoriler["futbol"] = yeni_futbol_fav
-                        favorileri_kaydet(favoriler)
-                        st.rerun()
-
-                if not gunun_maclari:
-                    st.info("Bu tarih ve lig filtresi için futbol maçı bulunamadı.")
-                else:
-                    favori_maclar = [m for m in gunun_maclari if m["ev"] in favoriler["futbol"] or m["deplasman"] in favoriler["futbol"]]
-                    diger_maclar = [m for m in gunun_maclari if m not in favori_maclar]
-
-                    if favori_maclar:
-                        st.subheader("⭐ Favori Maçlarım")
-                        for mac in favori_maclar:
-                            st.caption(mac["lig"])
-                            mac_karti_ciz(mac, favoriler["futbol"])
-                        st.divider()
-
-                    for lig in secilen_ligler:
-                        lig_maclari = [m for m in diger_maclar if m["lig"] == lig]
-                        if lig_maclari:
-                            st.subheader(lig)
-                            for mac in lig_maclari:
-                                mac_karti_ciz(mac, favoriler["futbol"])
-
-        with f_tab2:
-            secilen_puan_ligi = st.selectbox("Lig Seç", list(LIGLER.values()))
-            sezon = secilen_tarih.year if secilen_tarih.month >= 7 else secilen_tarih.year - 1
-            puan_listesi, p_hata = lig_puan_durumu_getir(LIG_AD_TO_ID[secilen_puan_ligi], sezon)
-
-            if p_hata:
-                st.error(f"API Hatası: {p_hata}")
-            elif not puan_listesi:
-                st.info("Bu lig ve sezon için puan durumu bulunamadı.")
-            else:
-                tablo = []
-                for s in puan_listesi:
-                    takim_adi = s["team"]["name"]
-                    yildiz = "⭐ " if takim_adi in favoriler["futbol"] else ""
-                    tablo.append({
-                        "#": s["rank"],
-                        "Takım": f"{yildiz}{takim_adi}",
-                        "O": s["all"]["played"],
-                        "G": s["all"]["win"],
-                        "B": s["all"]["draw"],
-                        "M": s["all"]["lose"],
-                        "Av": s["goalsDiff"],
-                        "P": s["points"],
-                    })
-                st.dataframe(tablo, hide_index=True, use_container_width=True)
-
-# ==================== FORMULA 1 SEKMESİ ====================
-with ana_tab2:
-    yil = secilen_tarih.year
-    yarislar = f1_takvim_getir(yil)
-    pilotlar, takimlar = f1_puan_durumu_getir(yil)
-
-    with st.sidebar:
-        st.divider()
-        st.header("⭐ Favori F1 Pilotları")
-        pilot_isimleri = sorted({f"{p['Driver']['givenName']} {p['Driver']['familyName']}" for p in pilotlar} | set(favoriler["f1"]))
-        yeni_f1_fav = st.multiselect(
-            "Vurgulanacak pilotlar:",
-            options=pilot_isimleri,
-            default=favoriler["f1"],
-        )
-        if yeni_f1_fav != favoriler["f1"]:
-            favoriler["f1"] = yeni_f1_fav
-            favorileri_kaydet(favoriler)
-            st.rerun()
-
-    seans_map = [
-        ("FirstPractice", "1. Antrenman"),
-        ("SecondPractice", "2. Antrenman"),
-        ("ThirdPractice", "3. Antrenman"),
-        ("SprintQualifying", "Sprint Sıralama"),
-        ("Sprint", "Sprint Yarışı"),
-        ("Qualifying", "Sıralama Turları"),
-    ]
-
-    gunun_seanslari = []
-    for yaris in yarislar:
-        for key, ad in seans_map:
-            if key in yaris:
-                s_tarih, s_saat = utc_to_tr(yaris[key].get("date"), yaris[key].get("time"))
-                if s_tarih == secilen_tarih:
-                    gunun_seanslari.append((s_saat, yaris["raceName"], ad, yaris["Circuit"]["circuitName"]))
-        y_tarih, y_saat = utc_to_tr(yaris.get("date"), yaris.get("time"))
-        if y_tarih == secilen_tarih:
-            gunun_seanslari.append((y_saat, yaris["raceName"], "🏁 BÜYÜK YARIŞ", yaris["Circuit"]["circuitName"]))
-
-    if gunun_seanslari:
-        st.subheader(f"📅 {secilen_tarih.strftime('%d.%m.%Y')} F1 Programı")
-        for saat, gp, seans, pist in sorted(gunun_seanslari):
-            with st.container(border=True):
-                st.markdown(f"**{saat} — {gp} ({seans})**")
-                st.caption(f"📍 {pist}")
-        st.divider()
-
-    f1_alt1, f1_alt2 = st.tabs(["🗓️ Takvim & Sonuçlar", "🏆 Puan Durumu"])
-
-    with f1_alt1:
-        if not yarislar:
-            st.info(f"{yil} sezonu için F1 takvimi bulunamadı.")
-        else:
-            acik_f1 = st.session_state.setdefault("acik_f1", set())
-            for yaris in yarislar:
-                y_tarih, y_saat = utc_to_tr(yaris.get("date"), yaris.get("time"))
-                r_no = yaris["round"]
-                tamamlandi = y_tarih and y_tarih <= date.today()
-                durum_ikon = "✅" if tamamlandi else "⏳"
-
-                with st.container(border=True):
-                    c1, c2 = st.columns([3, 1.5])
-                    c1.markdown(f"**{durum_ikon} {r_no}. {yaris['raceName']}**")
-                    c1.caption(f"📍 {yaris['Circuit']['circuitName']}")
-                    c2.markdown(f"<div style='text-align: right;'><b>{y_tarih.strftime('%d.%m.%Y') if y_tarih else '-'}</b><br>{y_saat}</div>", unsafe_allow_html=True)
-
-                    if tamamlandi:
-                        if r_no in acik_f1:
-                            if st.button("Sonuçları Gizle", key=f"f1_kapat_{r_no}", use_container_width=True):
-                                acik_f1.remove(r_no)
-                                st.rerun()
-                            sonuclar = f1_yaris_sonucu_getir(yil, r_no)
-                            if not sonuclar:
-                                st.caption("Sonuçlar henüz sisteme düşmedi.")
-                            else:
-                                for s in sonuclar:
-                                    isim = f"{s['Driver']['givenName']} {s['Driver']['familyName']}"
-                                    yildiz = "⭐ " if isim in favoriler["f1"] else ""
-                                    takim = s["Constructor"]["name"]
-                                    puan = s["points"]
-                                    st.write(f"**{s['position']}.** {yildiz}{isim} *({takim})* — **{puan} puan**")
-                        else:
-                            if st.button("🏁 Yarış Sonuçlarını Gör", key=f"f1_ac_{r_no}", use_container_width=True):
-                                acik_f1.add(r_no)
-                                st.rerun()
-
-    with f1_alt2:
-        p_tab, t_tab = st.tabs(["Pilotlar", "Takımlar"])
-        with p_tab:
-            if not pilotlar:
-                st.info("Pilotlar puan durumu henüz oluşmadı.")
-            else:
-                for p in pilotlar:
-                    isim = f"{p['Driver']['givenName']} {p['Driver']['familyName']}"
-                    yildiz = "⭐ " if isim in favoriler["f1"] else ""
-                    takim = p["Constructors"][0]["name"] if p.get("Constructors") else ""
-                    st.write(f"**{p['position']}.** {yildiz}{isim} *({takim})* — **{p['points']} puan**")
-        with t_tab:
-            if not takimlar:
-                st.info("Takımlar puan durumu henüz oluşmadı.")
-            else:
-                for t in takimlar:
-                    st.write(f"**{t['position']}.** {t['Constructor']['name']} — **{t['points']} puan**")
+# Üst Tarih Seçici Çubuğu
+t_col1, t_col2, t_col3 = st.columns([1, 3, 1])
+with t_col1:
+    if st
