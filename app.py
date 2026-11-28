@@ -116,19 +116,39 @@ def mac_detaylarini_getir(fixture_id):
 
 @st.cache_data(ttl=3600)
 def lig_puan_durumu_getir(lig_id, sezon):
-    r = requests.get(
-        f"{API_URL}/standings",
-        headers=HEADERS,
-        params={"league": lig_id, "season": sezon},
-        timeout=15,
-    )
-    veri = r.json()
-    if veri.get("errors"):
-        return None, str(veri["errors"])
-    resp = veri.get("response", [])
-    if not resp:
+    espn_slugs = {203: "tur.1", 39: "eng.1", 140: "esp.1", 135: "ita.1"}
+    slug = espn_slugs.get(lig_id)
+    if not slug:
         return [], None
-    return resp[0]["league"]["standings"][0], None
+    try:
+        r = requests.get(
+            f"https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings",
+            timeout=15,
+        )
+        veri = r.json()
+        entries = veri["children"][0]["standings"]["entries"]
+        sonuc = []
+        for i, e in enumerate(entries, start=1):
+            team = e.get("team", {})
+            logos = team.get("logos", [])
+            logo = logos[0]["href"] if logos else ""
+            stats = {s["name"]: s.get("value") for s in e.get("stats", [])}
+            sonuc.append({
+                "rank": int(stats.get("rank") or i),
+                "team": {"name": team.get("displayName", ""), "logo": logo},
+                "all": {
+                    "played": int(stats.get("gamesPlayed") or 0),
+                    "win": int(stats.get("wins") or 0),
+                    "draw": int(stats.get("ties") or 0),
+                    "lose": int(stats.get("losses") or 0),
+                },
+                "goalsDiff": int(stats.get("pointDifferential") or 0),
+                "points": int(stats.get("points") or 0),
+            })
+        sonuc.sort(key=lambda x: x["rank"])
+        return sonuc, None
+    except Exception as ex:
+        return None, f"Puan durumu alınamadı: {ex}"
 
 
 # --- F1 API FONKSİYONLARI ---
