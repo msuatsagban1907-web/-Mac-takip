@@ -1,4 +1,5 @@
 import base64
+import copy
 import json
 import os
 from datetime import date, datetime, timedelta, timezone
@@ -17,7 +18,7 @@ st.markdown(
         [data-testid="stDecoration"] {display: none;}
         header {background: transparent !important;}
         .block-container {
-            padding-top: 1.5rem !important;
+            padding-top: 1.2rem !important;
             padding-bottom: 2rem !important;
         }
 
@@ -41,24 +42,43 @@ st.markdown(
             background-color: rgba(255, 255, 255, 0.08) !important;
             color: #ffffff !important;
             border: 1px solid rgba(255, 255, 255, 0.18) !important;
-            border-radius: 10px !important;
+            border-radius: 9px !important;
+            padding: 0.25rem 0.6rem !important;
+            min-height: 32px !important;
+            font-size: 13px !important;
         }
         .stButton > button:hover {
             background-color: rgba(255, 255, 255, 0.16) !important;
             border-color: rgba(255, 255, 255, 0.35) !important;
         }
-        /* Küçük yıldız butonları şeffaf kalsın */
+        /* Küçük yıldız butonları şeffaf ve sıkı kalsın */
         .stButton > button[kind="tertiary"] {
             background-color: transparent !important;
             border: none !important;
+            padding: 0px 4px !important;
+            min-height: 22px !important;
+            font-size: 14px !important;
         }
 
-        /* Kartlara Hafif Cam Efekti (Glassmorphism) */
+        /* Kartlara Hafif Cam Efekti (Glassmorphism) ve Kompakt Boşluk */
         [data-testid="stVerticalBlockBorderWrapper"] {
             background: rgba(20, 26, 40, 0.72) !important;
             backdrop-filter: blur(8px);
             border: 1px solid rgba(255, 255, 255, 0.08) !important;
-            border-radius: 14px !important;
+            border-radius: 12px !important;
+            padding: 4px 8px !important;
+        }
+
+        /* Mobilde kart içindeki üst yıldız satırının yan yana kalmasını sağla */
+        [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stHorizontalBlock"] {
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            gap: 0.25rem !important;
+        }
+        [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stHorizontalBlock"] > div {
+            min-width: 0 !important;
+            width: auto !important;
         }
 
         /* Yan Menü Arka Planı */
@@ -74,8 +94,8 @@ st.markdown(
         }
         .live-dot {
             display: inline-block;
-            width: 8px;
-            height: 8px;
+            width: 7px;
+            height: 7px;
             background-color: #ff4b4b;
             border-radius: 50%;
             margin-right: 4px;
@@ -84,11 +104,11 @@ st.markdown(
         }
         .durum-rozet {
             display: inline-block;
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 600;
-            padding: 2px 7px;
+            padding: 1px 6px;
             border-radius: 999px;
-            margin-top: 2px;
+            margin-top: 1px;
         }
         .rozet-live { background: rgba(255, 75, 75, 0.18); color: #ff4b4b; }
         .rozet-pre  { background: rgba(52, 152, 219, 0.18); color: #5dade2; }
@@ -205,7 +225,6 @@ def favori_degistir(kategori, isim):
 # --- FUTBOL API FONKSİYONLARI (ESPN - ÜCRETSİZ & ANAHTARSIZ) ---
 @st.cache_data(ttl=120)
 def gunun_maclarini_getir(tarih_str):
-    # tarih_str: YYYYMMDD
     maclar = []
     for lig_adi, slug in LIGLER.items():
         try:
@@ -314,6 +333,53 @@ def lig_puan_durumu_getir(slug):
         return sonuc, None
     except Exception as ex:
         return None, f"Puan durumu alınamadı: {ex}"
+
+
+def canli_puan_durumu_hesapla(slug):
+    puan_listesi, hata = lig_puan_durumu_getir(slug)
+    if hata or not puan_listesi:
+        return None, hata
+
+    tablo = copy.deepcopy(puan_listesi)
+    takim_map = {s["team"]["name"]: s for s in tablo}
+    for s in tablo:
+        s["eski_sira"] = s["rank"]
+        s["canli"] = False
+
+    bugun_maclar, _ = gunun_maclarini_getir(date.today().strftime("%Y%m%d"))
+    canli_var = False
+    for m in (bugun_maclar or []):
+        if m["slug"] != slug or m.get("durum") != "live":
+            continue
+        try:
+            g1, g2 = [int(x.strip()) for x in m["skor"].split("-")]
+        except Exception:
+            continue
+
+        ev_row = takim_map.get(m["ev"])
+        dep_row = takim_map.get(m["deplasman"])
+        if ev_row and dep_row:
+            canli_var = True
+            ev_row["canli"] = True
+            dep_row["canli"] = True
+            ev_row["all"]["played"] += 1
+            dep_row["all"]["played"] += 1
+            ev_row["goalsDiff"] += (g1 - g2)
+            dep_row["goalsDiff"] += (g2 - g1)
+            if g1 > g2:
+                ev_row["points"] += 3
+            elif g2 > g1:
+                dep_row["points"] += 3
+            else:
+                ev_row["points"] += 1
+                dep_row["points"] += 1
+
+    if canli_var:
+        tablo.sort(key=lambda x: (-x["points"], -x["goalsDiff"], x["eski_sira"]))
+        for idx, s in enumerate(tablo, start=1):
+            s["rank"] = idx
+
+    return tablo, None
 
 
 @st.cache_data(ttl=3600)
@@ -438,14 +504,78 @@ def f1_puan_durumu_getir(yil):
 
 
 # --- FUTBOL ARAYÜZ ---
-def detaylari_ciz(mac):
+def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
+    avrupa_kupasi = slug in ("uefa.champions", "uefa.europa")
+    if avrupa_kupasi:
+        st.caption("🟢 İlk 8: Son 16  |  🔵 9–24: Play-off  |  🔴 25–36: Elendi")
+
+    vurgulu = set(vurgulu_takimlar or [])
+    satirlar = ""
+    for s in puan_listesi:
+        sira = s["rank"]
+        takim_adi = s["team"]["name"]
+        logo = s["team"].get("logo", "")
+        yildiz = "⭐ " if takim_adi in favoriler_list else ""
+        logo_html = f"<img src='{logo}' width='18' height='18' style='object-fit:contain; vertical-align:middle; margin-right:5px;'>" if logo else ""
+        av = s["goalsDiff"]
+        av_str = f"+{av}" if av > 0 else str(av)
+
+        canli_nokta = "<span class='live-dot'></span>" if s.get("canli") else ""
+        eski = s.get("eski_sira", sira)
+        ok = " 🔼" if sira < eski else (" 🔽" if sira > eski else "")
+
+        renk_stil = ""
+        if avrupa_kupasi:
+            if sira <= 8:
+                renk_stil = "border-left: 3px solid #2ecc71;"
+            elif sira <= 24:
+                renk_stil = "border-left: 3px solid #3498db;"
+            else:
+                renk_stil = "border-left: 3px solid #e74c3c;"
+
+        arka_plan = "background: rgba(52, 152, 219, 0.22);" if takim_adi in vurgulu else ""
+
+        satirlar += f"""
+        <tr style="border-bottom: 1px solid rgba(255,255,255,0.08); {renk_stil} {arka_plan}">
+            <td style="padding:6px 3px; text-align:center; width:34px;"><b>{sira}</b>{ok}</td>
+            <td style="padding:6px 3px; text-align:left;">{canli_nokta}{logo_html}{yildiz}{takim_adi}</td>
+            <td style="padding:6px 3px; text-align:center; width:28px;">{s['all']['played']}</td>
+            <td style="padding:6px 3px; text-align:center; width:34px;">{av_str}</td>
+            <td style="padding:6px 3px; text-align:center; width:32px;"><b>{s['points']}</b></td>
+        </tr>
+        """
+
+    st.markdown(
+        f"""
+        <table style="width:100%; border-collapse:collapse; font-size:13px;">
+            <thead>
+                <tr style="border-bottom: 2px solid rgba(255,255,255,0.16); font-size:11px; opacity:0.8;">
+                    <th style="padding:5px 3px; text-align:center;">#</th>
+                    <th style="padding:5px 3px; text-align:left;">Takım</th>
+                    <th style="padding:5px 3px; text-align:center;">O</th>
+                    <th style="padding:5px 3px; text-align:center;">Av</th>
+                    <th style="padding:5px 3px; text-align:center;">P</th>
+                </tr>
+            </thead>
+            <tbody>
+                {satirlar}
+            </tbody>
+        </table>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def detaylari_ciz(mac, favoriler_list):
     if mac.get("stadyum"):
         st.caption(f"🏟️ {mac['stadyum']}")
 
     with st.spinner("Maç detayları yükleniyor..."):
         olaylar, istatistikler, kadrolar = mac_detaylarini_getir(mac["slug"], mac["id"])
 
-    tab_olay, tab_ist, tab_kadro = st.tabs(["⏱️ Olaylar", "📊 İstatistik", "📋 Kadro"])
+    tab_olay, tab_ist, tab_kadro, tab_puan = st.tabs([
+        "⏱️ Olaylar", "📊 İstatistik", "📋 Kadro", "🏆 Canlı Puan"
+    ])
 
     # --- 1. OLAYLAR (DAKİKA DAKİKA) ---
     with tab_olay:
@@ -466,7 +596,7 @@ def detaylari_ciz(mac):
 
                 if "own goal" in tip:
                     metin = f"⚽ <b>{oyuncu}</b> <i>(Kendi Kalesine)</i>"
-                elif "penalty" in tip and "goal" in tip or "penalty - scored" in tip:
+                elif ("penalty" in tip and "goal" in tip) or "penalty - scored" in tip:
                     metin = f"⚽ <b>{oyuncu}</b> <i>(Penaltı)</i>"
                 elif "goal" in tip:
                     asist_ek = f" <i>(Asist: {ikinci})</i>" if ikinci else ""
@@ -487,8 +617,8 @@ def detaylari_ciz(mac):
                 hiza = "left" if ev_mi else "right"
                 st.markdown(
                     f"""
-                    <div style="display:flex; justify-content:{'flex-start' if ev_mi else 'flex-end'}; margin:6px 0;">
-                        <div style="text-align:{hiza}; font-size:13px; background:rgba(255,255,255,0.06); padding:6px 10px; border-radius:8px; max-width:88%; color:#ffffff;">
+                    <div style="display:flex; justify-content:{'flex-start' if ev_mi else 'flex-end'}; margin:5px 0;">
+                        <div style="text-align:{hiza}; font-size:12.5px; background:rgba(255,255,255,0.06); padding:5px 9px; border-radius:8px; max-width:88%; color:#ffffff;">
                             <span style="color:#ff4b4b; font-weight:700;">{dk_str}</span> · <span style="opacity:0.7; font-size:11px;">{takim}</span><br>
                             {metin}
                         </div>
@@ -530,7 +660,7 @@ def detaylari_ciz(mac):
                 v2_str = f"{v2}{ek}" if v2 is not None else "0"
                 st.markdown(
                     f"""
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 4px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:13px; color:#ffffff;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 4px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:12.5px; color:#ffffff;">
                         <b style="width:25%; text-align:left;">{v1_str}</b>
                         <span style="width:50%; text-align:center; opacity:0.85;">{tr_ad}</span>
                         <b style="width:25%; text-align:right;">{v2_str}</b>
@@ -551,7 +681,7 @@ def detaylari_ciz(mac):
                 with col:
                     t_bilgi = takim.get("team", {})
                     logo = t_bilgi.get("logo", "")
-                    logo_html = f"<img src='{logo}' width='22' style='vertical-align:middle; margin-right:6px;'>" if logo else ""
+                    logo_html = f"<img src='{logo}' width='20' style='vertical-align:middle; margin-right:5px;'>" if logo else ""
                     st.markdown(f"{logo_html}<b>{t_bilgi.get('displayName', '')}</b>", unsafe_allow_html=True)
                     if takim.get("formation"):
                         st.caption(f"Diziliş: {takim['formation']}")
@@ -573,6 +703,21 @@ def detaylari_ciz(mac):
                                 ad = (p.get("athlete") or {}).get("displayName", "")
                                 st.write(f"`{no}` {ad}")
 
+    # --- 4. CANLI PUAN DURUMU ---
+    with tab_puan:
+        canli_tablo, p_hata = canli_puan_durumu_hesapla(mac["slug"])
+        if p_hata:
+            st.error(p_hata)
+        elif not canli_tablo:
+            st.info("Bu lig için puan durumu bulunamadı.")
+        else:
+            puan_tablosu_ciz(
+                canli_tablo,
+                mac["slug"],
+                favoriler_list,
+                vurgulu_takimlar=[mac["ev"], mac["deplasman"]],
+            )
+
 
 def mac_satiri_html(
     ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler,
@@ -580,10 +725,10 @@ def mac_satiri_html(
 ):
     ev_yildiz = "⭐ " if (yildiz_goster and ev in favoriler) else ""
     dep_yildiz = " ⭐" if (yildiz_goster and dep in favoriler) else ""
-    ev_sira_html = f"<span style='font-size:11px; color:#9ca3af; font-weight:500; margin-right:4px;'>({ev_sira}.)</span>" if ev_sira else ""
-    dep_sira_html = f"<span style='font-size:11px; color:#9ca3af; font-weight:500; margin-left:4px;'>({dep_sira}.)</span>" if dep_sira else ""
-    ev_img = f"<img src='{ev_logo}' width='24' height='24' style='object-fit:contain;'>" if ev_logo else ""
-    dep_img = f"<img src='{dep_logo}' width='24' height='24' style='object-fit:contain;'>" if dep_logo else ""
+    ev_sira_html = f"<span style='font-size:10px; color:#9ca3af; font-weight:500; margin-right:3px;'>({ev_sira}.)</span>" if ev_sira else ""
+    dep_sira_html = f"<span style='font-size:10px; color:#9ca3af; font-weight:500; margin-left:3px;'>({dep_sira}.)</span>" if dep_sira else ""
+    ev_img = f"<img src='{ev_logo}' width='20' height='20' style='object-fit:contain;'>" if ev_logo else ""
+    dep_img = f"<img src='{dep_logo}' width='20' height='20' style='object-fit:contain;'>" if dep_logo else ""
 
     if durum == "live":
         serit_renk = "#ff4b4b"
@@ -599,18 +744,18 @@ def mac_satiri_html(
         rozet_html = f"<span class='durum-rozet rozet-pre'>{alt_yazi}</span>"
 
     return f"""
-    <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 4px 4px 8px; border-left:4px solid {serit_renk}; border-radius:4px;">
-        <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:6px; text-align:right;">
-            <span style="font-weight:600; font-size:13.5px; color:#ffffff;">{ev_yildiz}{ev_sira_html}{ev}</span>
+    <div style="display:flex; align-items:center; justify-content:space-between; padding:2px 2px 2px 6px; border-left:3px solid {serit_renk}; border-radius:4px;">
+        <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:5px; text-align:right;">
+            <span style="font-weight:600; font-size:12.5px; color:#ffffff; line-height:1.2;">{ev_yildiz}{ev_sira_html}{ev}</span>
             {ev_img}
         </div>
-        <div style="min-width:74px; text-align:center; padding:0 4px;">
-            <div style="font-weight:700; font-size:15px; color:{skor_renk};">{skor}</div>
+        <div style="min-width:64px; text-align:center; padding:0 3px;">
+            <div style="font-weight:700; font-size:14px; color:{skor_renk}; line-height:1.1;">{skor}</div>
             <div>{rozet_html}</div>
         </div>
-        <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:6px; text-align:left;">
+        <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:5px; text-align:left;">
             {dep_img}
-            <span style="font-weight:600; font-size:13.5px; color:#ffffff;">{dep}{dep_sira_html}{dep_yildiz}</span>
+            <span style="font-weight:600; font-size:12.5px; color:#ffffff; line-height:1.2;">{dep}{dep_sira_html}{dep_yildiz}</span>
         </div>
     </div>
     """
@@ -625,8 +770,9 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
         ev_sira = lig_siralamasi.get(mac["ev"])
         dep_sira = lig_siralamasi.get(mac["deplasman"])
 
-        c_sol, c_orta, c_sag = st.columns([0.7, 6.6, 0.7], vertical_alignment="center")
-        with c_sol:
+        # Üst satır: Ev ve Deplasman yıldızları kendi takımlarının üstünde
+        u_sol, u_bos, u_sag = st.columns([1, 5, 1])
+        with u_sol:
             if st.button(
                 "⭐" if ev_fav else "☆",
                 key=f"fav_ev_{mac['id']}",
@@ -634,24 +780,7 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
                 type="tertiary",
             ):
                 favori_degistir("futbol", mac["ev"])
-        with c_orta:
-            st.markdown(
-                mac_satiri_html(
-                    mac["ev"],
-                    mac.get("ev_logo", ""),
-                    mac["deplasman"],
-                    mac.get("dep_logo", ""),
-                    mac["skor"],
-                    mac["saat"],
-                    favoriler,
-                    durum=mac.get("durum", "pre"),
-                    yildiz_goster=False,
-                    ev_sira=ev_sira,
-                    dep_sira=dep_sira,
-                ),
-                unsafe_allow_html=True,
-            )
-        with c_sag:
+        with u_sag:
             if st.button(
                 "⭐" if dep_fav else "☆",
                 key=f"fav_dep_{mac['id']}",
@@ -660,12 +789,31 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
             ):
                 favori_degistir("futbol", mac["deplasman"])
 
+        # Orta satır: Kompakt maç skoru ve takımlar
+        st.markdown(
+            mac_satiri_html(
+                mac["ev"],
+                mac.get("ev_logo", ""),
+                mac["deplasman"],
+                mac.get("dep_logo", ""),
+                mac["skor"],
+                mac["saat"],
+                favoriler,
+                durum=mac.get("durum", "pre"),
+                yildiz_goster=False,
+                ev_sira=ev_sira,
+                dep_sira=dep_sira,
+            ),
+            unsafe_allow_html=True,
+        )
+
+        # Alt satır: Maç detayları butonu
         acik_maclar = st.session_state.setdefault("acik_maclar", set())
         if mac["id"] in acik_maclar:
             if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
                 acik_maclar.remove(mac["id"])
                 st.rerun()
-            detaylari_ciz(mac)
+            detaylari_ciz(mac, favoriler)
         else:
             if st.button("📊 Maç Detayları", key=f"detay_{mac['id']}", use_container_width=True):
                 acik_maclar.add(mac["id"])
@@ -791,58 +939,7 @@ with ana_tab1:
         elif not puan_listesi:
             st.info("Bu lig için puan durumu bulunamadı.")
         else:
-            avrupa_kupasi = slug in ("uefa.champions", "uefa.europa")
-            if avrupa_kupasi:
-                st.caption("🟢 İlk 8: Son 16  |  🔵 9–24: Play-off  |  🔴 25–36: Elendi")
-
-            satirlar = ""
-            for s in puan_listesi:
-                sira = s["rank"]
-                takim_adi = s["team"]["name"]
-                logo = s["team"].get("logo", "")
-                yildiz = "⭐ " if takim_adi in favoriler["futbol"] else ""
-                logo_html = f"<img src='{logo}' width='20' height='20' style='object-fit:contain; vertical-align:middle; margin-right:6px;'>" if logo else ""
-                av = s["goalsDiff"]
-                av_str = f"+{av}" if av > 0 else str(av)
-
-                renk_stil = ""
-                if avrupa_kupasi:
-                    if sira <= 8:
-                        renk_stil = "border-left: 4px solid #2ecc71;"
-                    elif sira <= 24:
-                        renk_stil = "border-left: 4px solid #3498db;"
-                    else:
-                        renk_stil = "border-left: 4px solid #e74c3c;"
-
-                satirlar += f"""
-                <tr style="border-bottom: 1px solid rgba(255,255,255,0.08); {renk_stil}">
-                    <td style="padding:8px 4px; text-align:center; width:26px;"><b>{sira}</b></td>
-                    <td style="padding:8px 4px; text-align:left;">{logo_html}{yildiz}{takim_adi}</td>
-                    <td style="padding:8px 4px; text-align:center; width:34px;">{s['all']['played']}</td>
-                    <td style="padding:8px 4px; text-align:center; width:38px;">{av_str}</td>
-                    <td style="padding:8px 4px; text-align:center; width:36px;"><b>{s['points']}</b></td>
-                </tr>
-                """
-
-            st.markdown(
-                f"""
-                <table style="width:100%; border-collapse:collapse; font-size:14px;">
-                    <thead>
-                        <tr style="border-bottom: 2px solid rgba(255,255,255,0.16); font-size:12px; opacity:0.8;">
-                            <th style="padding:6px 4px; text-align:center;">#</th>
-                            <th style="padding:6px 4px; text-align:left;">Takım</th>
-                            <th style="padding:6px 4px; text-align:center;">O</th>
-                            <th style="padding:6px 4px; text-align:center;">Av</th>
-                            <th style="padding:6px 4px; text-align:center;">P</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {satirlar}
-                    </tbody>
-                </table>
-                """,
-                unsafe_allow_html=True,
-            )
+            puan_tablosu_ciz(puan_listesi, slug, favoriler["futbol"])
 
     with f_tab3:
         secilen_kupa = st.selectbox("Turnuva Seç", ["Şampiyonlar Ligi", "Avrupa Ligi"])
