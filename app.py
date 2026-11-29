@@ -3,10 +3,69 @@ import copy
 import json
 import os
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import quote
 import requests
 import streamlit as st
 
 st.set_page_config(page_title="Maç & F1 Takip", page_icon="⚽", layout="centered")
+
+FAVORI_DOSYASI = "favoriler.json"
+ESPN_BASE = "https://site.api.espn.com/apis"
+F1_API_URL = "https://api.jolpi.ca/ergast/f1"
+
+LIGLER = {
+    "Süper Lig": "tur.1",
+    "Premier Lig": "eng.1",
+    "La Liga": "esp.1",
+    "Serie A": "ita.1",
+    "Şampiyonlar Ligi": "uefa.champions",
+    "Avrupa Ligi": "uefa.europa",
+}
+TR_TZ = timezone(timedelta(hours=3))
+
+
+# --- FAVORİ İŞLEMLERİ ---
+def favorileri_yukle():
+    if os.path.exists(FAVORI_DOSYASI):
+        try:
+            with open(FAVORI_DOSYASI, "r", encoding="utf-8") as f:
+                veri = json.load(f)
+                if isinstance(veri, list):
+                    return {"futbol": veri, "f1": []}
+                return veri
+        except Exception:
+            pass
+    return {"futbol": [], "f1": []}
+
+
+def favorileri_kaydet(favoriler):
+    try:
+        with open(FAVORI_DOSYASI, "w", encoding="utf-8") as f:
+            json.dump(favoriler, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+# --- SATIR İÇİ YILDIZ TIKLAMASINI YAKALA ---
+if "t" in st.query_params:
+    try:
+        st.session_state["secilen_tarih"] = datetime.strptime(st.query_params["t"], "%Y-%m-%d").date()
+    except Exception:
+        pass
+
+if "fav" in st.query_params:
+    st.session_state["acilis_gosterildi"] = True
+    fav_takim = st.query_params["fav"]
+    fav_veri = favorileri_yukle()
+    if fav_takim in fav_veri["futbol"]:
+        fav_veri["futbol"].remove(fav_takim)
+    else:
+        fav_veri["futbol"].append(fav_takim)
+    favorileri_kaydet(fav_veri)
+    st.session_state["favoriler"] = fav_veri
+    st.query_params.clear()
+    st.rerun()
+
 
 # --- MOBİL UYGULAMA GÖRÜNÜMÜ, ARKA PLAN VE CANLI ANİMASYON CSS ---
 st.markdown(
@@ -37,54 +96,53 @@ st.markdown(
             color: #ffffff !important;
         }
 
-        /* Butonları koyu temaya uyumlu hale getir */
+        /* Butonları koyu temaya uyumlu ve kompakt hale getir */
         .stButton > button {
             background-color: rgba(255, 255, 255, 0.08) !important;
             color: #ffffff !important;
-            border: 1px solid rgba(255, 255, 255, 0.18) !important;
-            border-radius: 9px !important;
-            padding: 0.25rem 0.6rem !important;
-            min-height: 32px !important;
-            font-size: 13px !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            border-radius: 8px !important;
+            padding: 0.2rem 0.5rem !important;
+            min-height: 28px !important;
+            font-size: 12.5px !important;
         }
         .stButton > button:hover {
             background-color: rgba(255, 255, 255, 0.16) !important;
             border-color: rgba(255, 255, 255, 0.35) !important;
         }
-        /* Küçük yıldız butonları şeffaf ve sıkı kalsın */
-        .stButton > button[kind="tertiary"] {
-            background-color: transparent !important;
-            border: none !important;
-            padding: 0px 4px !important;
-            min-height: 22px !important;
-            font-size: 14px !important;
-        }
 
-        /* Kartlara Hafif Cam Efekti (Glassmorphism) ve Kompakt Boşluk */
+        /* Kartlara Hafif Cam Efekti ve Sıkı 2 Satırlık Boşluk */
         [data-testid="stVerticalBlockBorderWrapper"] {
             background: rgba(20, 26, 40, 0.72) !important;
             backdrop-filter: blur(8px);
             border: 1px solid rgba(255, 255, 255, 0.08) !important;
-            border-radius: 12px !important;
-            padding: 4px 8px !important;
+            border-radius: 11px !important;
+            padding: 6px 8px !important;
         }
-
-        /* Mobilde kart içindeki üst yıldız satırının yan yana kalmasını sağla */
-        [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stHorizontalBlock"] {
-            flex-direction: row !important;
-            flex-wrap: nowrap !important;
-            align-items: center !important;
-            gap: 0.25rem !important;
-        }
-        [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stHorizontalBlock"] > div {
-            min-width: 0 !important;
-            width: auto !important;
+        [data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlock"] {
+            gap: 0.35rem !important;
         }
 
         /* Yan Menü Arka Planı */
         [data-testid="stSidebar"] {
             background: rgba(11, 15, 25, 0.95) !important;
             border-right: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        /* Satır içi favori yıldız linki */
+        a.fav-star {
+            text-decoration: none !important;
+            font-size: 13px;
+            line-height: 1;
+            padding: 0 2px;
+            color: #facc15 !important;
+        }
+        a.fav-star-empty {
+            text-decoration: none !important;
+            font-size: 13px;
+            line-height: 1;
+            padding: 0 2px;
+            color: #9ca3af !important;
         }
 
         /* Canlı Maç Yanıp Sönen Nokta */
@@ -174,52 +232,6 @@ if "acilis_gosterildi" not in st.session_state:
             """,
             unsafe_allow_html=True,
         )
-
-FAVORI_DOSYASI = "favoriler.json"
-ESPN_BASE = "https://site.api.espn.com/apis"
-F1_API_URL = "https://api.jolpi.ca/ergast/f1"
-
-LIGLER = {
-    "Süper Lig": "tur.1",
-    "Premier Lig": "eng.1",
-    "La Liga": "esp.1",
-    "Serie A": "ita.1",
-    "Şampiyonlar Ligi": "uefa.champions",
-    "Avrupa Ligi": "uefa.europa",
-}
-TR_TZ = timezone(timedelta(hours=3))
-
-
-# --- FAVORİ İŞLEMLERİ ---
-def favorileri_yukle():
-    if os.path.exists(FAVORI_DOSYASI):
-        try:
-            with open(FAVORI_DOSYASI, "r", encoding="utf-8") as f:
-                veri = json.load(f)
-                if isinstance(veri, list):
-                    return {"futbol": veri, "f1": []}
-                return veri
-        except Exception:
-            pass
-    return {"futbol": [], "f1": []}
-
-
-def favorileri_kaydet(favoriler):
-    try:
-        with open(FAVORI_DOSYASI, "w", encoding="utf-8") as f:
-            json.dump(favoriler, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
-
-
-def favori_degistir(kategori, isim):
-    fav_liste = st.session_state["favoriler"][kategori]
-    if isim in fav_liste:
-        fav_liste.remove(isim)
-    else:
-        fav_liste.append(isim)
-    favorileri_kaydet(st.session_state["favoriler"])
-    st.rerun()
 
 
 # --- FUTBOL API FONKSİYONLARI (ESPN - ÜCRETSİZ & ANAHTARSIZ) ---
@@ -721,14 +733,25 @@ def detaylari_ciz(mac, favoriler_list):
 
 def mac_satiri_html(
     ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler,
-    durum="pre", yildiz_goster=False, ev_sira=None, dep_sira=None
+    durum="pre", ev_sira=None, dep_sira=None, tarih_iso=None
 ):
-    ev_yildiz = "⭐ " if (yildiz_goster and ev in favoriler) else ""
-    dep_yildiz = " ⭐" if (yildiz_goster and dep in favoriler) else ""
+    ev_fav = ev in favoriler
+    dep_fav = dep in favoriler
+    t_ek = f"&t={tarih_iso}" if tarih_iso else ""
+
+    ev_yildiz_html = (
+        f"<a class='{'fav-star' if ev_fav else 'fav-star-empty'}' href='?fav={quote(ev)}{t_ek}' target='_self'>"
+        f"{'⭐' if ev_fav else '☆'}</a>"
+    )
+    dep_yildiz_html = (
+        f"<a class='{'fav-star' if dep_fav else 'fav-star-empty'}' href='?fav={quote(dep)}{t_ek}' target='_self'>"
+        f"{'⭐' if dep_fav else '☆'}</a>"
+    )
+
     ev_sira_html = f"<span style='font-size:10px; color:#9ca3af; font-weight:500; margin-right:3px;'>({ev_sira}.)</span>" if ev_sira else ""
     dep_sira_html = f"<span style='font-size:10px; color:#9ca3af; font-weight:500; margin-left:3px;'>({dep_sira}.)</span>" if dep_sira else ""
-    ev_img = f"<img src='{ev_logo}' width='20' height='20' style='object-fit:contain;'>" if ev_logo else ""
-    dep_img = f"<img src='{dep_logo}' width='20' height='20' style='object-fit:contain;'>" if dep_logo else ""
+    ev_img = f"<img src='{ev_logo}' width='19' height='19' style='object-fit:contain;'>" if ev_logo else ""
+    dep_img = f"<img src='{dep_logo}' width='19' height='19' style='object-fit:contain;'>" if dep_logo else ""
 
     if durum == "live":
         serit_renk = "#ff4b4b"
@@ -744,52 +767,32 @@ def mac_satiri_html(
         rozet_html = f"<span class='durum-rozet rozet-pre'>{alt_yazi}</span>"
 
     return f"""
-    <div style="display:flex; align-items:center; justify-content:space-between; padding:2px 2px 2px 6px; border-left:3px solid {serit_renk}; border-radius:4px;">
-        <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:5px; text-align:right;">
-            <span style="font-weight:600; font-size:12.5px; color:#ffffff; line-height:1.2;">{ev_yildiz}{ev_sira_html}{ev}</span>
+    <div style="display:flex; align-items:center; justify-content:space-between; padding:1px 2px 1px 6px; border-left:3px solid {serit_renk}; border-radius:4px;">
+        <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:4px; text-align:right; min-width:0;">
+            {ev_yildiz_html}
+            <span style="font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;">{ev_sira_html}{ev}</span>
             {ev_img}
         </div>
-        <div style="min-width:64px; text-align:center; padding:0 3px;">
-            <div style="font-weight:700; font-size:14px; color:{skor_renk}; line-height:1.1;">{skor}</div>
+        <div style="min-width:58px; text-align:center; padding:0 3px;">
+            <div style="font-weight:700; font-size:13.5px; color:{skor_renk}; line-height:1.1;">{skor}</div>
             <div>{rozet_html}</div>
         </div>
-        <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:5px; text-align:left;">
+        <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:4px; text-align:left; min-width:0;">
             {dep_img}
-            <span style="font-weight:600; font-size:12.5px; color:#ffffff; line-height:1.2;">{dep}{dep_sira_html}{dep_yildiz}</span>
+            <span style="font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;">{dep}{dep_sira_html}</span>
+            {dep_yildiz_html}
         </div>
     </div>
     """
 
 
-def mac_karti_ciz(mac, favoriler, siralama_map=None):
+def mac_karti_ciz(mac, favoriler, siralama_map=None, tarih_iso=None):
     with st.container(border=True):
-        ev_fav = mac["ev"] in favoriler
-        dep_fav = mac["deplasman"] in favoriler
-
         lig_siralamasi = (siralama_map or {}).get(mac["lig"], {})
         ev_sira = lig_siralamasi.get(mac["ev"])
         dep_sira = lig_siralamasi.get(mac["deplasman"])
 
-        # Üst satır: Ev ve Deplasman yıldızları kendi takımlarının üstünde
-        u_sol, u_bos, u_sag = st.columns([1, 5, 1])
-        with u_sol:
-            if st.button(
-                "⭐" if ev_fav else "☆",
-                key=f"fav_ev_{mac['id']}",
-                help=f"{mac['ev']} favorilerden çıkar" if ev_fav else f"{mac['ev']} favorilere ekle",
-                type="tertiary",
-            ):
-                favori_degistir("futbol", mac["ev"])
-        with u_sag:
-            if st.button(
-                "⭐" if dep_fav else "☆",
-                key=f"fav_dep_{mac['id']}",
-                help=f"{mac['deplasman']} favorilerden çıkar" if dep_fav else f"{mac['deplasman']} favorilere ekle",
-                type="tertiary",
-            ):
-                favori_degistir("futbol", mac["deplasman"])
-
-        # Orta satır: Kompakt maç skoru ve takımlar
+        # 1. Satır: Takımlar, sıralamalar, skor ve satır içi tıklanabilir yıldızlar
         st.markdown(
             mac_satiri_html(
                 mac["ev"],
@@ -800,14 +803,14 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
                 mac["saat"],
                 favoriler,
                 durum=mac.get("durum", "pre"),
-                yildiz_goster=False,
                 ev_sira=ev_sira,
                 dep_sira=dep_sira,
+                tarih_iso=tarih_iso,
             ),
             unsafe_allow_html=True,
         )
 
-        # Alt satır: Maç detayları butonu
+        # 2. Satır: Maç detayları butonu
         acik_maclar = st.session_state.setdefault("acik_maclar", set())
         if mac["id"] in acik_maclar:
             if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
@@ -851,6 +854,7 @@ with t_col3:
         st.rerun()
 
 secilen_tarih = st.session_state["secilen_tarih"]
+tarih_iso = secilen_tarih.strftime("%Y-%m-%d")
 sezon = secilen_tarih.year if secilen_tarih.month >= 7 else secilen_tarih.year - 1
 
 with st.sidebar:
@@ -912,14 +916,14 @@ with ana_tab1:
                     st.subheader("⭐ Favori Maçlarım")
                     for mac in favori_maclar:
                         st.caption(mac["lig"])
-                        mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
+                        mac_karti_ciz(mac, favoriler["futbol"], siralama_map, tarih_iso)
                     st.divider()
 
                 if canli_maclar:
                     st.subheader("🔴 Canlı Maçlar")
                     for mac in canli_maclar:
                         st.caption(mac["lig"])
-                        mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
+                        mac_karti_ciz(mac, favoriler["futbol"], siralama_map, tarih_iso)
                     st.divider()
 
                 for lig in secilen_ligler:
@@ -927,7 +931,7 @@ with ana_tab1:
                     if lig_maclari:
                         st.subheader(lig)
                         for mac in lig_maclari:
-                            mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
+                            mac_karti_ciz(mac, favoriler["futbol"], siralama_map, tarih_iso)
 
     with f_tab2:
         secilen_puan_ligi = st.selectbox("Lig Seç", list(LIGLER.keys()))
@@ -963,7 +967,7 @@ with ana_tab1:
                                 m["zaman"],
                                 favoriler["futbol"],
                                 durum=m.get("durum", "pre"),
-                                yildiz_goster=True,
+                                tarih_iso=tarih_iso,
                             ),
                             unsafe_allow_html=True,
                         )
