@@ -269,8 +269,12 @@ def _tek_lig_maclarini_getir(lig_adi, slug, tarih_str):
             saat_bilgisi = "MS"
             skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
             durum = "post"
-        else:
-            saat_bilgisi = comp["status"].get("displayClock") or "CANLI"
+                else:
+            status_type = comp["status"]["type"]
+            if status_type.get("name") == "STATUS_HALFTIME" or (status_type.get("shortDetail") or "").upper() == "HT":
+                saat_bilgisi = "İY"
+            else:
+                saat_bilgisi = comp["status"].get("displayClock") or "CANLI"
             skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
             durum = "live"
 
