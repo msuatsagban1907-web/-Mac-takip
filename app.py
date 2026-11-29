@@ -156,29 +156,17 @@ if "acilis_gosterildi" not in st.session_state:
         )
 
 FAVORI_DOSYASI = "favoriler.json"
-API_URL = "https://v3.football.api-sports.io"
+ESPN_BASE = "https://site.api.espn.com/apis"
 F1_API_URL = "https://api.jolpi.ca/ergast/f1"
 
 LIGLER = {
-    203: "Süper Lig",
-    39: "Premier Lig",
-    140: "La Liga",
-    135: "Serie A",
-    2: "Şampiyonlar Ligi",
-    3: "Avrupa Ligi",
+    "Süper Lig": "tur.1",
+    "Premier Lig": "eng.1",
+    "La Liga": "esp.1",
+    "Serie A": "ita.1",
+    "Şampiyonlar Ligi": "uefa.champions",
+    "Avrupa Ligi": "uefa.europa",
 }
-LIG_AD_TO_ID = {v: k for k, v in LIGLER.items()}
-ESPN_SLUGS = {
-    203: "tur.1",
-    39: "eng.1",
-    140: "esp.1",
-    135: "ita.1",
-    2: "uefa.champions",
-    3: "uefa.europa",
-}
-
-API_KEY = st.secrets.get("API_KEY", "")
-HEADERS = {"x-apisports-key": API_KEY}
 TR_TZ = timezone(timedelta(hours=3))
 
 
@@ -214,119 +202,92 @@ def favori_degistir(kategori, isim):
     st.rerun()
 
 
-# --- TAKIM İSMİ EŞLEŞTİRME (SIRALAMA İÇİN) ---
-def _isim_temizle(ad):
-    ceviri = str.maketrans("çğıöşüÇĞİÖŞÜéèêáàâíìîóòôúùûñ", "cgiosucgiosueeeaaaiiiooouuun")
-    temiz = ad.translate(ceviri).lower()
-    for ek in [" fc", " sk", " fk", " cf", " ac", " sc", " afc", "fc ", "ac ", "as ", "cd ", "rc ", "sd "]:
-        temiz = temiz.replace(ek, " ")
-    return " ".join(temiz.split())
-
-
-def takim_sira_bul(takim_adi, sira_sozlugu):
-    if not sira_sozlugu:
-        return None
-    if takim_adi in sira_sozlugu:
-        return sira_sozlugu[takim_adi]
-    hedef = _isim_temizle(takim_adi)
-    for k, sira in sira_sozlugu.items():
-        k_temiz = _isim_temizle(k)
-        if hedef == k_temiz or hedef in k_temiz or k_temiz in hedef:
-            return sira
-    return None
-
-
-# --- FUTBOL API FONKSİYONLARI ---
-@st.cache_data(ttl=300)
+# --- FUTBOL API FONKSİYONLARI (ESPN - ÜCRETSİZ & ANAHTARSIZ) ---
+@st.cache_data(ttl=120)
 def gunun_maclarini_getir(tarih_str):
-    url = f"{API_URL}/fixtures"
-    params = {"date": tarih_str, "timezone": "Europe/Istanbul"}
-    r = requests.get(url, headers=HEADERS, params=params, timeout=15)
-    veri = r.json()
-
-    if veri.get("errors"):
-        return None, str(veri["errors"])
-
+    # tarih_str: YYYYMMDD
     maclar = []
-    for item in veri.get("response", []):
-        lig_id = item["league"]["id"]
-        if lig_id not in LIGLER:
+    for lig_adi, slug in LIGLER.items():
+        try:
+            r = requests.get(
+                f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/scoreboard",
+                params={"dates": tarih_str},
+                timeout=12,
+            )
+            events = r.json().get("events", [])
+        except Exception:
             continue
 
-        fixture = item["fixture"]
-        teams = item["teams"]
-        goals = item["goals"]
-        status = fixture["status"]["short"]
+        for ev in events:
+            comp = ev["competitions"][0]
+            competitors = comp.get("competitors", [])
+            if len(competitors) < 2:
+                continue
 
-        if status == "NS":
-            saat_bilgisi = datetime.fromisoformat(fixture["date"]).strftime("%H:%M")
-            skor = "vs"
-            durum = "pre"
-        elif status in ("FT", "AET", "PEN"):
-            saat_bilgisi = "MS"
-            skor = f"{goals['home']} - {goals['away']}"
-            durum = "post"
-        elif status in ("1H", "2H", "HT", "ET", "P"):
-            dakika = fixture["status"].get("elapsed")
-            saat_bilgisi = f"{dakika}'" if dakika else status
-            skor = f"{goals['home']} - {goals['away']}"
-            durum = "live"
-        else:
-            saat_bilgisi = status
-            skor = "vs"
-            durum = "pre"
+            ev_sahibi = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
+            deplasman = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
 
-        venue = fixture.get("venue") or {}
-        stadyum_adi = venue.get("name") or ""
-        sehir = venue.get("city") or ""
-        stadyum = f"{stadyum_adi}, {sehir}" if stadyum_adi and sehir else stadyum_adi
+            durum_api = comp["status"]["type"]["state"]
+            dt_utc = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+            dt_tr = dt_utc.astimezone(TR_TZ)
 
-        maclar.append({
-            "id": fixture["id"],
-            "lig": LIGLER[lig_id],
-            "saat": saat_bilgisi,
-            "durum": durum,
-            "ev": teams["home"]["name"],
-            "ev_logo": teams["home"].get("logo", ""),
-            "deplasman": teams["away"]["name"],
-            "dep_logo": teams["away"].get("logo", ""),
-            "skor": skor,
-            "stadyum": stadyum,
-        })
+            if durum_api == "pre":
+                saat_bilgisi = dt_tr.strftime("%H:%M")
+                skor = "vs"
+                durum = "pre"
+            elif durum_api == "post":
+                saat_bilgisi = "MS"
+                skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
+                durum = "post"
+            else:
+                saat_bilgisi = comp["status"].get("displayClock") or "CANLI"
+                skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
+                durum = "live"
+
+            venue = comp.get("venue") or {}
+            stadyum_adi = venue.get("fullName") or ""
+            sehir = (venue.get("address") or {}).get("city") or ""
+            stadyum = f"{stadyum_adi}, {sehir}" if stadyum_adi and sehir else stadyum_adi
+
+            maclar.append({
+                "id": ev["id"],
+                "lig": lig_adi,
+                "slug": slug,
+                "saat": saat_bilgisi,
+                "durum": durum,
+                "ev": ev_sahibi["team"]["displayName"],
+                "ev_logo": ev_sahibi["team"].get("logo", ""),
+                "deplasman": deplasman["team"]["displayName"],
+                "dep_logo": deplasman["team"].get("logo", ""),
+                "skor": skor,
+                "stadyum": stadyum,
+            })
 
     return maclar, None
 
 
-@st.cache_data(ttl=180)
-def mac_detaylarini_getir(fixture_id):
-    def _get(endpoint):
-        try:
-            r = requests.get(
-                f"{API_URL}/{endpoint}",
-                headers=HEADERS,
-                params={"fixture": fixture_id},
-                timeout=15,
-            )
-            return r.json().get("response", [])
-        except Exception:
-            return []
-
-    olaylar = _get("fixtures/events")
-    istatistikler = _get("fixtures/statistics")
-    kadrolar = _get("fixtures/lineups")
-    oyuncular = _get("fixtures/players")
-
-    return olaylar, istatistikler, kadrolar, oyuncular
+@st.cache_data(ttl=120)
+def mac_detaylarini_getir(slug, event_id):
+    try:
+        r = requests.get(
+            f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/summary",
+            params={"event": event_id},
+            timeout=15,
+        )
+        veri = r.json()
+        olaylar = veri.get("keyEvents", [])
+        istatistikler = veri.get("boxscore", {}).get("teams", [])
+        kadrolar = veri.get("rosters", [])
+        return olaylar, istatistikler, kadrolar
+    except Exception:
+        return [], [], []
 
 
 @st.cache_data(ttl=3600)
-def lig_puan_durumu_getir(lig_id, sezon):
-    slug = ESPN_SLUGS.get(lig_id)
-    if not slug:
-        return [], None
+def lig_puan_durumu_getir(slug):
     try:
         r = requests.get(
-            f"https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings",
+            f"{ESPN_BASE}/v2/sports/soccer/{slug}/standings",
             timeout=15,
         )
         veri = r.json()
@@ -356,15 +317,12 @@ def lig_puan_durumu_getir(lig_id, sezon):
 
 
 @st.cache_data(ttl=3600)
-def eleme_turlarini_getir(lig_id, sezon):
-    slug = ESPN_SLUGS.get(lig_id)
-    if not slug:
-        return {}, None
+def eleme_turlarini_getir(slug, sezon):
     bahar_yili = sezon + 1
     tarih_araligi = f"{bahar_yili}0201-{bahar_yili}0605"
     try:
         r = requests.get(
-            f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard",
+            f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/scoreboard",
             params={"dates": tarih_araligi, "limit": 200},
             timeout=15,
         )
@@ -408,7 +366,7 @@ def eleme_turlarini_getir(lig_id, sezon):
                 durum = "post"
             else:
                 skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
-                zaman = comp["status"]["displayClock"]
+                zaman = comp["status"].get("displayClock") or "CANLI"
                 durum = "live"
 
             turlar.setdefault(tur_baslik, []).append({
@@ -485,11 +443,9 @@ def detaylari_ciz(mac):
         st.caption(f"🏟️ {mac['stadyum']}")
 
     with st.spinner("Maç detayları yükleniyor..."):
-        olaylar, istatistikler, kadrolar, oyuncular = mac_detaylarini_getir(mac["id"])
+        olaylar, istatistikler, kadrolar = mac_detaylarini_getir(mac["slug"], mac["id"])
 
-    tab_olay, tab_ist, tab_kadro, tab_puan = st.tabs([
-        "⏱️ Olaylar", "📊 İstatistik", "📋 Kadro", "⭐ Puan"
-    ])
+    tab_olay, tab_ist, tab_kadro = st.tabs(["⏱️ Olaylar", "📊 İstatistik", "📋 Kadro"])
 
     # --- 1. OLAYLAR (DAKİKA DAKİKA) ---
     with tab_olay:
@@ -497,33 +453,35 @@ def detaylari_ciz(mac):
             st.info("Henüz maç olayı yok.")
         else:
             for ev in olaylar:
-                dakika = ev.get("time", {}).get("elapsed")
-                ek = ev.get("time", {}).get("extra")
-                dk_str = f"{dakika}+{ek}'" if ek else f"{dakika}'"
+                dk_str = (ev.get("clock") or {}).get("displayValue") or ""
+                takim = (ev.get("team") or {}).get("displayName", "")
+                tip = ((ev.get("type") or {}).get("text") or "").lower()
+                katilimcilar = [
+                    p.get("athlete", {}).get("displayName", "")
+                    for p in ev.get("participants", [])
+                    if p.get("athlete")
+                ]
+                oyuncu = katilimcilar[0] if katilimcilar else ""
+                ikinci = katilimcilar[1] if len(katilimcilar) > 1 else ""
 
-                takim = ev.get("team", {}).get("name", "")
-                oyuncu = ev.get("player", {}).get("name") or ""
-                asist = ev.get("assist", {}).get("name") or ""
-                tip = ev.get("type", "")
-                detay = ev.get("detail", "")
-
-                if tip == "Goal":
-                    if "Own Goal" in detay:
-                        metin = f"⚽ <b>{oyuncu}</b> <i>(Kendi Kalesine)</i>"
-                    elif "Penalty" in detay:
-                        metin = f"⚽ <b>{oyuncu}</b> <i>(Penaltı)</i>"
-                    else:
-                        asist_ek = f" <i>(Asist: {asist})</i>" if asist else ""
-                        metin = f"⚽ <b>{oyuncu}</b>{asist_ek}"
-                elif tip == "Card":
-                    ikon = "🟥" if "Red" in detay else "🟨"
-                    metin = f"{ikon} <b>{oyuncu}</b>"
-                elif tip == "subst":
-                    metin = f"🔄 ⬆️ <b>{asist}</b> / ⬇️ {oyuncu}"
-                elif tip == "Var":
-                    metin = f"📺 <b>VAR:</b> {detay} ({oyuncu})"
+                if "own goal" in tip:
+                    metin = f"⚽ <b>{oyuncu}</b> <i>(Kendi Kalesine)</i>"
+                elif "penalty" in tip and "goal" in tip or "penalty - scored" in tip:
+                    metin = f"⚽ <b>{oyuncu}</b> <i>(Penaltı)</i>"
+                elif "goal" in tip:
+                    asist_ek = f" <i>(Asist: {ikinci})</i>" if ikinci else ""
+                    metin = f"⚽ <b>{oyuncu}</b>{asist_ek}"
+                elif "red card" in tip:
+                    metin = f"🟥 <b>{oyuncu}</b>"
+                elif "yellow card" in tip:
+                    metin = f"🟨 <b>{oyuncu}</b>"
+                elif "substitution" in tip:
+                    metin = f"🔄 ⬆️ <b>{oyuncu}</b> / ⬇️ {ikinci}" if ikinci else f"🔄 <b>{oyuncu}</b>"
                 else:
-                    metin = f"• {detay} — {oyuncu}"
+                    aciklama = ev.get("text") or (ev.get("type") or {}).get("text") or ""
+                    if not aciklama:
+                        continue
+                    metin = f"• {aciklama}"
 
                 ev_mi = takim == mac["ev"]
                 hiza = "left" if ev_mi else "right"
@@ -544,28 +502,32 @@ def detaylari_ciz(mac):
         if len(istatistikler) < 2:
             st.info("Maç istatistikleri henüz oluşmadı.")
         else:
-            ev_stats = {s["type"]: s["value"] for s in istatistikler[0].get("statistics", [])}
-            dep_stats = {s["type"]: s["value"] for s in istatistikler[1].get("statistics", [])}
+            ev_blok = next((t for t in istatistikler if t.get("homeAway") == "home"), istatistikler[0])
+            dep_blok = next((t for t in istatistikler if t.get("homeAway") == "away"), istatistikler[1])
+
+            ev_stats = {s["name"]: s.get("displayValue") for s in ev_blok.get("statistics", [])}
+            dep_stats = {s["name"]: s.get("displayValue") for s in dep_blok.get("statistics", [])}
 
             gosterilecekler = [
-                ("Ball Possession", "Topla Oynama"),
-                ("Total Shots", "Toplam Şut"),
-                ("Shots on Goal", "İsabetli Şut"),
-                ("Corner Kicks", "Korner"),
-                ("Fouls", "Faul"),
-                ("Offsides", "Ofsayt"),
-                ("Yellow Cards", "Sarı Kart"),
-                ("Red Cards", "Kırmızı Kart"),
-                ("expected_goals", "Gol Beklentisi (xG)"),
+                ("possessionPct", "Topla Oynama (%)", "%"),
+                ("totalShots", "Toplam Şut", ""),
+                ("shotsOnTarget", "İsabetli Şut", ""),
+                ("wonCorners", "Korner", ""),
+                ("foulsCommitted", "Faul", ""),
+                ("offsides", "Ofsayt", ""),
+                ("yellowCards", "Sarı Kart", ""),
+                ("redCards", "Kırmızı Kart", ""),
             ]
 
-            for api_ad, tr_ad in gosterilecekler:
+            satir_var = False
+            for api_ad, tr_ad, ek in gosterilecekler:
                 v1 = ev_stats.get(api_ad)
                 v2 = dep_stats.get(api_ad)
                 if v1 is None and v2 is None:
                     continue
-                v1_str = "0" if v1 is None else str(v1)
-                v2_str = "0" if v2 is None else str(v2)
+                satir_var = True
+                v1_str = f"{v1}{ek}" if v1 is not None else "0"
+                v2_str = f"{v2}{ek}" if v2 is not None else "0"
                 st.markdown(
                     f"""
                     <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 4px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:13px; color:#ffffff;">
@@ -576,6 +538,8 @@ def detaylari_ciz(mac):
                     """,
                     unsafe_allow_html=True,
                 )
+            if not satir_var:
+                st.info("Maç istatistikleri henüz oluşmadı.")
 
     # --- 3. KADROLAR ---
     with tab_kadro:
@@ -585,52 +549,29 @@ def detaylari_ciz(mac):
             c1, c2 = st.columns(2)
             for col, takim in zip([c1, c2], kadrolar):
                 with col:
-                    logo = takim["team"].get("logo", "")
+                    t_bilgi = takim.get("team", {})
+                    logo = t_bilgi.get("logo", "")
                     logo_html = f"<img src='{logo}' width='22' style='vertical-align:middle; margin-right:6px;'>" if logo else ""
-                    st.markdown(f"{logo_html}<b>{takim['team']['name']}</b>", unsafe_allow_html=True)
+                    st.markdown(f"{logo_html}<b>{t_bilgi.get('displayName', '')}</b>", unsafe_allow_html=True)
                     if takim.get("formation"):
                         st.caption(f"Diziliş: {takim['formation']}")
-                    st.markdown("*İlk 11:*")
-                    for p in takim.get("startXI", []):
-                        oyuncu = p["player"]
-                        st.write(f"`{oyuncu.get('number', '-')}` {oyuncu['name']}")
-                    if takim.get("substitutes"):
+
+                    oyuncular_list = takim.get("roster", [])
+                    ilk11 = [p for p in oyuncular_list if p.get("starter")]
+                    yedekler = [p for p in oyuncular_list if not p.get("starter")]
+
+                    if ilk11:
+                        st.markdown("*İlk 11:*")
+                        for p in ilk11:
+                            no = p.get("jersey", "-")
+                            ad = (p.get("athlete") or {}).get("displayName", "")
+                            st.write(f"`{no}` {ad}")
+                    if yedekler:
                         with st.expander("Yedekler"):
-                            for p in takim["substitutes"]:
-                                oyuncu = p["player"]
-                                st.write(f"`{oyuncu.get('number', '-')}` {oyuncu['name']}")
-
-    # --- 4. OYUNCU PUANLARI ---
-    with tab_puan:
-        if not oyuncular:
-            st.info("Oyuncu puanları maç başladıktan sonra oluşur.")
-        else:
-            for takim_blok in oyuncular:
-                logo = takim_blok["team"].get("logo", "")
-                logo_html = f"<img src='{logo}' width='22' style='vertical-align:middle; margin-right:6px;'>" if logo else ""
-                st.markdown(f"{logo_html}<b>{takim_blok['team']['name']}</b>", unsafe_allow_html=True)
-                liste = []
-                for p in takim_blok.get("players", []):
-                    stats = p["statistics"][0] if p.get("statistics") else {}
-                    puan_str = stats.get("games", {}).get("rating")
-                    if not puan_str:
-                        continue
-                    gol = stats.get("goals", {}).get("total") or 0
-                    asist = stats.get("goals", {}).get("assists") or 0
-                    liste.append((float(puan_str), p["player"]["name"], gol, asist))
-
-                if not liste:
-                    st.caption("Henüz puanlanmış oyuncu yok.")
-                else:
-                    liste.sort(reverse=True, key=lambda x: x[0])
-                    for puan, isim, gol, asist in liste:
-                        ek = ""
-                        if gol:
-                            ek += f" ⚽{gol}"
-                        if asist:
-                            ek += f" 🅰️{asist}"
-                        st.write(f"**{puan:.1f}** — {isim}{ek}")
-                st.divider()
+                            for p in yedekler:
+                                no = p.get("jersey", "-")
+                                ad = (p.get("athlete") or {}).get("displayName", "")
+                                st.write(f"`{no}` {ad}")
 
 
 def mac_satiri_html(
@@ -681,8 +622,8 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
         dep_fav = mac["deplasman"] in favoriler
 
         lig_siralamasi = (siralama_map or {}).get(mac["lig"], {})
-        ev_sira = takim_sira_bul(mac["ev"], lig_siralamasi)
-        dep_sira = takim_sira_bul(mac["deplasman"], lig_siralamasi)
+        ev_sira = lig_siralamasi.get(mac["ev"])
+        dep_sira = lig_siralamasi.get(mac["deplasman"])
 
         c_sol, c_orta, c_sag = st.columns([0.7, 6.6, 0.7], vertical_alignment="center")
         with c_sol:
@@ -766,172 +707,169 @@ sezon = secilen_tarih.year if secilen_tarih.month >= 7 else secilen_tarih.year -
 
 with st.sidebar:
     st.header("Filtreler")
-    secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.values()), default=list(LIGLER.values()))
+    secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
 
 ana_tab1, ana_tab2 = st.tabs(["⚽ Futbol", "🏎️ Formula 1"])
 
 # ==================== FUTBOL SEKMESİ ====================
 with ana_tab1:
-    if not API_KEY:
-        st.error("API_KEY bulunamadı. Streamlit Cloud > Settings > Secrets bölümünden eklemelisin.")
-    else:
-        f_tab1, f_tab2, f_tab3 = st.tabs(["📅 Maçlar", "🏆 Puan Durumu", "⚔️ Eleme Turları"])
+    f_tab1, f_tab2, f_tab3 = st.tabs(["📅 Maçlar", "🏆 Puan Durumu", "⚔️ Eleme Turları"])
 
-        with f_tab1:
-            if st.button("🔄 Skorları Yenile", use_container_width=True):
-                gunun_maclarini_getir.clear()
-                mac_detaylarini_getir.clear()
-                st.rerun()
+    with f_tab1:
+        if st.button("🔄 Skorları Yenile", use_container_width=True):
+            gunun_maclarini_getir.clear()
+            mac_detaylarini_getir.clear()
+            st.rerun()
 
-            maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y-%m-%d"))
-            if hata:
-                st.error(f"API Hatası: {hata}")
-            else:
-                gunun_maclari = [m for m in maclar if m["lig"] in secilen_ligler]
+        maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y%m%d"))
+        if hata:
+            st.error(f"Hata: {hata}")
+        else:
+            gunun_maclari = [m for m in maclar if m["lig"] in secilen_ligler]
 
-                # O gün maçı olan liglerin puan sıralamasını hazırla
-                siralama_map = {}
-                for lig_adi in {m["lig"] for m in gunun_maclari}:
-                    p_liste, _ = lig_puan_durumu_getir(LIG_AD_TO_ID[lig_adi], sezon)
-                    if p_liste:
-                        siralama_map[lig_adi] = {s["team"]["name"]: s["rank"] for s in p_liste}
+            # O gün maçı olan liglerin puan sıralamasını hazırla
+            siralama_map = {}
+            for lig_adi in {m["lig"] for m in gunun_maclari}:
+                p_liste, _ = lig_puan_durumu_getir(LIGLER[lig_adi])
+                if p_liste:
+                    siralama_map[lig_adi] = {s["team"]["name"]: s["rank"] for s in p_liste}
 
-                with st.sidebar:
-                    st.divider()
-                    st.header("⭐ Favori Futbol Takımları")
-                    gunun_takimlari = sorted({m["ev"] for m in maclar} | {m["deplasman"] for m in maclar} | set(favoriler["futbol"]))
-                    yeni_futbol_fav = st.multiselect(
-                        "Üstte sabitlenecek takımlar:",
-                        options=gunun_takimlari,
-                        default=favoriler["futbol"],
-                    )
-                    if yeni_futbol_fav != favoriler["futbol"]:
-                        favoriler["futbol"] = yeni_futbol_fav
-                        favorileri_kaydet(favoriler)
-                        st.rerun()
-
-                if not gunun_maclari:
-                    st.info("Bu tarih ve lig filtresi için futbol maçı bulunamadı.")
-                else:
-                    favori_maclar = [
-                        m for m in gunun_maclari
-                        if m["ev"] in favoriler["futbol"] or m["deplasman"] in favoriler["futbol"]
-                    ]
-                    kalan_maclar = [m for m in gunun_maclari if m not in favori_maclar]
-
-                    canli_maclar = [m for m in kalan_maclar if m.get("durum") == "live"]
-                    diger_maclar = [m for m in kalan_maclar if m.get("durum") != "live"]
-
-                    if favori_maclar:
-                        st.subheader("⭐ Favori Maçlarım")
-                        for mac in favori_maclar:
-                            st.caption(mac["lig"])
-                            mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
-                        st.divider()
-
-                    if canli_maclar:
-                        st.subheader("🔴 Canlı Maçlar")
-                        for mac in canli_maclar:
-                            st.caption(mac["lig"])
-                            mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
-                        st.divider()
-
-                    for lig in secilen_ligler:
-                        lig_maclari = [m for m in diger_maclar if m["lig"] == lig]
-                        if lig_maclari:
-                            st.subheader(lig)
-                            for mac in lig_maclari:
-                                mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
-
-        with f_tab2:
-            secilen_puan_ligi = st.selectbox("Lig Seç", list(LIGLER.values()))
-            lig_id = LIG_AD_TO_ID[secilen_puan_ligi]
-            puan_listesi, p_hata = lig_puan_durumu_getir(lig_id, sezon)
-
-            if p_hata:
-                st.error(f"API Hatası: {p_hata}")
-            elif not puan_listesi:
-                st.info("Bu lig ve sezon için puan durumu bulunamadı.")
-            else:
-                avrupa_kupasi = lig_id in (2, 3)
-                if avrupa_kupasi:
-                    st.caption("🟢 İlk 8: Son 16  |  🔵 9–24: Play-off  |  🔴 25–36: Elendi")
-
-                satirlar = ""
-                for s in puan_listesi:
-                    sira = s["rank"]
-                    takim_adi = s["team"]["name"]
-                    logo = s["team"].get("logo", "")
-                    yildiz = "⭐ " if takim_adi in favoriler["futbol"] else ""
-                    logo_html = f"<img src='{logo}' width='20' height='20' style='object-fit:contain; vertical-align:middle; margin-right:6px;'>" if logo else ""
-                    av = s["goalsDiff"]
-                    av_str = f"+{av}" if av > 0 else str(av)
-
-                    renk_stil = ""
-                    if avrupa_kupasi:
-                        if sira <= 8:
-                            renk_stil = "border-left: 4px solid #2ecc71;"
-                        elif sira <= 24:
-                            renk_stil = "border-left: 4px solid #3498db;"
-                        else:
-                            renk_stil = "border-left: 4px solid #e74c3c;"
-
-                    satirlar += f"""
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.08); {renk_stil}">
-                        <td style="padding:8px 4px; text-align:center; width:26px;"><b>{sira}</b></td>
-                        <td style="padding:8px 4px; text-align:left;">{logo_html}{yildiz}{takim_adi}</td>
-                        <td style="padding:8px 4px; text-align:center; width:34px;">{s['all']['played']}</td>
-                        <td style="padding:8px 4px; text-align:center; width:38px;">{av_str}</td>
-                        <td style="padding:8px 4px; text-align:center; width:36px;"><b>{s['points']}</b></td>
-                    </tr>
-                    """
-
-                st.markdown(
-                    f"""
-                    <table style="width:100%; border-collapse:collapse; font-size:14px;">
-                        <thead>
-                            <tr style="border-bottom: 2px solid rgba(255,255,255,0.16); font-size:12px; opacity:0.8;">
-                                <th style="padding:6px 4px; text-align:center;">#</th>
-                                <th style="padding:6px 4px; text-align:left;">Takım</th>
-                                <th style="padding:6px 4px; text-align:center;">O</th>
-                                <th style="padding:6px 4px; text-align:center;">Av</th>
-                                <th style="padding:6px 4px; text-align:center;">P</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {satirlar}
-                        </tbody>
-                    </table>
-                    """,
-                    unsafe_allow_html=True,
+            with st.sidebar:
+                st.divider()
+                st.header("⭐ Favori Futbol Takımları")
+                gunun_takimlari = sorted({m["ev"] for m in maclar} | {m["deplasman"] for m in maclar} | set(favoriler["futbol"]))
+                yeni_futbol_fav = st.multiselect(
+                    "Üstte sabitlenecek takımlar:",
+                    options=gunun_takimlari,
+                    default=favoriler["futbol"],
                 )
+                if yeni_futbol_fav != favoriler["futbol"]:
+                    favoriler["futbol"] = yeni_futbol_fav
+                    favorileri_kaydet(favoriler)
+                    st.rerun()
 
-        with f_tab3:
-            secilen_kupa = st.selectbox("Turnuva Seç", ["Şampiyonlar Ligi", "Avrupa Ligi"])
-            turlar, e_hata = eleme_turlarini_getir(LIG_AD_TO_ID[secilen_kupa], sezon)
-            if e_hata:
-                st.error(e_hata)
-            elif not turlar:
-                st.info(f"{secilen_kupa} {sezon}-{sezon + 1} eleme turları henüz başlamadı veya eşleşmeler belirlenmedi.")
+            if not gunun_maclari:
+                st.info("Bu tarih ve lig filtresi için futbol maçı bulunamadı.")
             else:
-                for tur_adi, tur_maclari in turlar.items():
-                    st.subheader(tur_adi)
-                    for m in tur_maclari:
-                        with st.container(border=True):
-                            st.markdown(
-                                mac_satiri_html(
-                                    m["ev"],
-                                    m["ev_logo"],
-                                    m["deplasman"],
-                                    m["dep_logo"],
-                                    m["skor"],
-                                    m["zaman"],
-                                    favoriler["futbol"],
-                                    durum=m.get("durum", "pre"),
-                                    yildiz_goster=True,
-                                ),
-                                unsafe_allow_html=True,
-                            )
+                favori_maclar = [
+                    m for m in gunun_maclari
+                    if m["ev"] in favoriler["futbol"] or m["deplasman"] in favoriler["futbol"]
+                ]
+                kalan_maclar = [m for m in gunun_maclari if m not in favori_maclar]
+
+                canli_maclar = [m for m in kalan_maclar if m.get("durum") == "live"]
+                diger_maclar = [m for m in kalan_maclar if m.get("durum") != "live"]
+
+                if favori_maclar:
+                    st.subheader("⭐ Favori Maçlarım")
+                    for mac in favori_maclar:
+                        st.caption(mac["lig"])
+                        mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
+                    st.divider()
+
+                if canli_maclar:
+                    st.subheader("🔴 Canlı Maçlar")
+                    for mac in canli_maclar:
+                        st.caption(mac["lig"])
+                        mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
+                    st.divider()
+
+                for lig in secilen_ligler:
+                    lig_maclari = [m for m in diger_maclar if m["lig"] == lig]
+                    if lig_maclari:
+                        st.subheader(lig)
+                        for mac in lig_maclari:
+                            mac_karti_ciz(mac, favoriler["futbol"], siralama_map)
+
+    with f_tab2:
+        secilen_puan_ligi = st.selectbox("Lig Seç", list(LIGLER.keys()))
+        slug = LIGLER[secilen_puan_ligi]
+        puan_listesi, p_hata = lig_puan_durumu_getir(slug)
+
+        if p_hata:
+            st.error(p_hata)
+        elif not puan_listesi:
+            st.info("Bu lig için puan durumu bulunamadı.")
+        else:
+            avrupa_kupasi = slug in ("uefa.champions", "uefa.europa")
+            if avrupa_kupasi:
+                st.caption("🟢 İlk 8: Son 16  |  🔵 9–24: Play-off  |  🔴 25–36: Elendi")
+
+            satirlar = ""
+            for s in puan_listesi:
+                sira = s["rank"]
+                takim_adi = s["team"]["name"]
+                logo = s["team"].get("logo", "")
+                yildiz = "⭐ " if takim_adi in favoriler["futbol"] else ""
+                logo_html = f"<img src='{logo}' width='20' height='20' style='object-fit:contain; vertical-align:middle; margin-right:6px;'>" if logo else ""
+                av = s["goalsDiff"]
+                av_str = f"+{av}" if av > 0 else str(av)
+
+                renk_stil = ""
+                if avrupa_kupasi:
+                    if sira <= 8:
+                        renk_stil = "border-left: 4px solid #2ecc71;"
+                    elif sira <= 24:
+                        renk_stil = "border-left: 4px solid #3498db;"
+                    else:
+                        renk_stil = "border-left: 4px solid #e74c3c;"
+
+                satirlar += f"""
+                <tr style="border-bottom: 1px solid rgba(255,255,255,0.08); {renk_stil}">
+                    <td style="padding:8px 4px; text-align:center; width:26px;"><b>{sira}</b></td>
+                    <td style="padding:8px 4px; text-align:left;">{logo_html}{yildiz}{takim_adi}</td>
+                    <td style="padding:8px 4px; text-align:center; width:34px;">{s['all']['played']}</td>
+                    <td style="padding:8px 4px; text-align:center; width:38px;">{av_str}</td>
+                    <td style="padding:8px 4px; text-align:center; width:36px;"><b>{s['points']}</b></td>
+                </tr>
+                """
+
+            st.markdown(
+                f"""
+                <table style="width:100%; border-collapse:collapse; font-size:14px;">
+                    <thead>
+                        <tr style="border-bottom: 2px solid rgba(255,255,255,0.16); font-size:12px; opacity:0.8;">
+                            <th style="padding:6px 4px; text-align:center;">#</th>
+                            <th style="padding:6px 4px; text-align:left;">Takım</th>
+                            <th style="padding:6px 4px; text-align:center;">O</th>
+                            <th style="padding:6px 4px; text-align:center;">Av</th>
+                            <th style="padding:6px 4px; text-align:center;">P</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {satirlar}
+                    </tbody>
+                </table>
+                """,
+                unsafe_allow_html=True,
+            )
+
+    with f_tab3:
+        secilen_kupa = st.selectbox("Turnuva Seç", ["Şampiyonlar Ligi", "Avrupa Ligi"])
+        turlar, e_hata = eleme_turlarini_getir(LIGLER[secilen_kupa], sezon)
+        if e_hata:
+            st.error(e_hata)
+        elif not turlar:
+            st.info(f"{secilen_kupa} {sezon}-{sezon + 1} eleme turları henüz başlamadı veya eşleşmeler belirlenmedi.")
+        else:
+            for tur_adi, tur_maclari in turlar.items():
+                st.subheader(tur_adi)
+                for m in tur_maclari:
+                    with st.container(border=True):
+                        st.markdown(
+                            mac_satiri_html(
+                                m["ev"],
+                                m["ev_logo"],
+                                m["deplasman"],
+                                m["dep_logo"],
+                                m["skor"],
+                                m["zaman"],
+                                favoriler["futbol"],
+                                durum=m.get("durum", "pre"),
+                                yildiz_goster=True,
+                            ),
+                            unsafe_allow_html=True,
+                        )
 
 # ==================== FORMULA 1 SEKMESİ ====================
 with ana_tab2:
