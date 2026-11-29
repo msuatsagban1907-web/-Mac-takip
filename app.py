@@ -257,7 +257,8 @@ def _tek_lig_maclarini_getir(lig_adi, slug, tarih_str):
         ev_sahibi = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
         deplasman = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
 
-        durum_api = comp["status"]["type"]["state"]
+        status_type = comp["status"]["type"]
+        durum_api = status_type["state"]
         dt_utc = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
         dt_tr = dt_utc.astimezone(TR_TZ)
 
@@ -269,8 +270,7 @@ def _tek_lig_maclarini_getir(lig_adi, slug, tarih_str):
             saat_bilgisi = "MS"
             skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
             durum = "post"
-                else:
-            status_type = comp["status"]["type"]
+        else:
             if status_type.get("name") == "STATUS_HALFTIME" or (status_type.get("shortDetail") or "").upper() == "HT":
                 saat_bilgisi = "İY"
             else:
@@ -474,7 +474,8 @@ def eleme_turlarini_getir(slug, sezon):
             ev_sahibi = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
             deplasman = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
 
-            durum_api = comp["status"]["type"]["state"]
+            status_type = comp["status"]["type"]
+            durum_api = status_type["state"]
             dt_utc = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
             dt_tr = dt_utc.astimezone(TR_TZ)
 
@@ -488,7 +489,10 @@ def eleme_turlarini_getir(slug, sezon):
                 durum = "post"
             else:
                 skor = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}"
-                zaman = comp["status"].get("displayClock") or "CANLI"
+                if status_type.get("name") == "STATUS_HALFTIME" or (status_type.get("shortDetail") or "").upper() == "HT":
+                    zaman = "İY"
+                else:
+                    zaman = comp["status"].get("displayClock") or "CANLI"
                 durum = "live"
 
             turlar.setdefault(tur_baslik, []).append({
@@ -635,53 +639,52 @@ def detaylari_ciz(mac, favoriler_list):
 
     # --- 1. OLAYLAR (DAKİKA DAKİKA) ---
     with tab_olay:
-        if not olaylar:
-            st.info("Henüz maç olayı yok.")
-        else:
-            for ev in olaylar:
-                dk_str = (ev.get("clock") or {}).get("displayValue") or ""
-                takim = (ev.get("team") or {}).get("displayName", "")
-                tip = ((ev.get("type") or {}).get("text") or "").lower()
-                katilimcilar = [
-                    p.get("athlete", {}).get("displayName", "")
-                    for p in ev.get("participants", [])
-                    if p.get("athlete")
-                ]
-                oyuncu = katilimcilar[0] if katilimcilar else ""
-                ikinci = katilimcilar[1] if len(katilimcilar) > 1 else ""
+        gosterilen_olay = False
+        for ev in olaylar:
+            dk_str = (ev.get("clock") or {}).get("displayValue") or ""
+            takim = (ev.get("team") or {}).get("displayName", "")
+            tip = ((ev.get("type") or {}).get("text") or "").lower()
+            katilimcilar = [
+                p.get("athlete", {}).get("displayName", "")
+                for p in ev.get("participants", [])
+                if p.get("athlete")
+            ]
+            oyuncu = katilimcilar[0] if katilimcilar else ""
+            ikinci = katilimcilar[1] if len(katilimcilar) > 1 else ""
 
-                if "own goal" in tip:
-                    metin = f"⚽ <b>{oyuncu}</b> <i>(Kendi Kalesine)</i>"
-                elif ("penalty" in tip and "goal" in tip) or "penalty - scored" in tip:
-                    metin = f"⚽ <b>{oyuncu}</b> <i>(Penaltı)</i>"
-                elif "goal" in tip:
-                    asist_ek = f" <i>(Asist: {ikinci})</i>" if ikinci else ""
-                    metin = f"⚽ <b>{oyuncu}</b>{asist_ek}"
-                elif "red card" in tip:
-                    metin = f"🟥 <b>{oyuncu}</b>"
-                elif "yellow card" in tip:
-                    metin = f"🟨 <b>{oyuncu}</b>"
-                elif "substitution" in tip:
-                    metin = f"🔄 ⬆️ <b>{oyuncu}</b> / ⬇️ {ikinci}" if ikinci else f"🔄 <b>{oyuncu}</b>"
-                else:
-                    aciklama = ev.get("text") or (ev.get("type") or {}).get("text") or ""
-                    if not aciklama:
-                        continue
-                    metin = f"• {aciklama}"
+            if "own goal" in tip:
+                metin = f"⚽ <b>{oyuncu}</b> <i>(Kendi Kalesine)</i>"
+            elif ("penalty" in tip and "goal" in tip) or "penalty - scored" in tip:
+                metin = f"⚽ <b>{oyuncu}</b> <i>(Penaltı)</i>"
+            elif "goal" in tip:
+                asist_ek = f" <i>(Asist: {ikinci})</i>" if ikinci else ""
+                metin = f"⚽ <b>{oyuncu}</b>{asist_ek}"
+            elif "red card" in tip:
+                metin = f"🟥 <b>{oyuncu}</b>"
+            elif "yellow card" in tip:
+                metin = f"🟨 <b>{oyuncu}</b>"
+            elif "substitution" in tip:
+                metin = f"🔄 ⬆️ <b>{oyuncu}</b> / ⬇️ {ikinci}" if ikinci else f"🔄 <b>{oyuncu}</b>"
+            else:
+                continue
 
-                ev_mi = takim == mac["ev"]
-                hiza = "left" if ev_mi else "right"
-                st.markdown(
-                    f"""
-                    <div style="display:flex; justify-content:{'flex-start' if ev_mi else 'flex-end'}; margin:5px 0;">
-                        <div style="text-align:{hiza}; font-size:12.5px; background:rgba(255,255,255,0.06); padding:5px 9px; border-radius:8px; max-width:88%; color:#ffffff;">
-                            <span style="color:#ff4b4b; font-weight:700;">{dk_str}</span> · <span style="opacity:0.7; font-size:11px;">{takim}</span><br>
-                            {metin}
-                        </div>
+            gosterilen_olay = True
+            ev_mi = takim == mac["ev"]
+            hiza = "left" if ev_mi else "right"
+            st.markdown(
+                f"""
+                <div style="display:flex; justify-content:{'flex-start' if ev_mi else 'flex-end'}; margin:5px 0;">
+                    <div style="text-align:{hiza}; font-size:12.5px; background:rgba(255,255,255,0.06); padding:5px 9px; border-radius:8px; max-width:88%; color:#ffffff;">
+                        <span style="color:#ff4b4b; font-weight:700;">{dk_str}</span> · <span style="opacity:0.7; font-size:11px;">{takim}</span><br>
+                        {metin}
                     </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        if not gosterilen_olay:
+            st.info("Henüz gol, kart veya değişiklik yok.")
 
     # --- 2. İSTATİSTİKLER ---
     with tab_ist:
