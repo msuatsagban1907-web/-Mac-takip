@@ -12,6 +12,7 @@ st.set_page_config(page_title="Maç & F1 Takip", page_icon="⚽", layout="center
 
 FAVORI_DOSYASI = "favoriler.json"
 ESPN_BASE = "https://site.api.espn.com/apis"
+ESPN_SEARCH_URL = "https://site.web.api.espn.com/apis/search/v2"
 F1_API_URL = "https://api.jolpi.ca/ergast/f1"
 
 LIGLER = {
@@ -172,6 +173,23 @@ st.markdown(
         .rozet-live { background: rgba(255, 75, 75, 0.18); color: #ff4b4b; }
         .rozet-pre  { background: rgba(52, 152, 219, 0.18); color: #5dade2; }
         .rozet-post { background: rgba(128, 128, 128, 0.20); color: #bbb; }
+
+        /* Form Rozetleri */
+        .form-kutu {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 26px;
+            height: 26px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #ffffff;
+            margin: 0 3px;
+        }
+        .form-G { background-color: #2ecc71; }
+        .form-B { background-color: #6b7280; }
+        .form-M { background-color: #e74c3c; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -233,6 +251,245 @@ if "acilis_gosterildi" not in st.session_state:
             """,
             unsafe_allow_html=True,
         )
+
+
+# --- ARAMA & TAKIM/OYUNCU PROFİL API FONKSİYONLARI ---
+@st.cache_data(ttl=600)
+def espn_arama_yap(sorgu):
+    takimlar = []
+    oyuncular = []
+    try:
+        r = requests.get(
+            ESPN_SEARCH_URL,
+            params={"query": sorgu, "limit": 12},
+            timeout=12,
+        )
+        veri = r.json()
+        for grup in veri.get("results", []):
+            g_tip = grup.get("type")
+            for item in grup.get("contents", []):
+                if item.get("sport") != "soccer":
+                    continue
+                uid = item.get("uid", "")
+                resim = (item.get("image") or {}).get("default") or ""
+                if g_tip == "team":
+                    takim_id = uid.split("t:")[-1] if "t:" in uid else ""
+                    if not takim_id:
+                        continue
+                    takimlar.append({
+                        "id": takim_id,
+                        "ad": item.get("displayName", ""),
+                        "alt": item.get("subtitle", ""),
+                        "logo": resim,
+                    })
+                elif g_tip == "player":
+                    oyuncu_id = uid.split("a:")[-1] if "a:" in uid else ""
+                    oyuncular.append({
+                        "id": oyuncu_id,
+                        "ad": item.get("displayName", ""),
+                        "alt": item.get("subtitle", ""),
+                        "foto": resim,
+                    })
+    except Exception:
+        pass
+    return takimlar, oyuncular
+
+
+@st.cache_data(ttl=600)
+def takim_profili_getir(takim_id):
+    bilgi, fikstur, kadro = {}, [], []
+
+    def _bilgi():
+        try:
+            r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}", timeout=12)
+            return r.json().get("team", {})
+        except Exception:
+            return {}
+
+    def _fikstur():
+        try:
+            r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/schedule", timeout=12)
+            return r.json().get("events", [])
+        except Exception:
+            return []
+
+    def _kadro():
+        try:
+            r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/roster", timeout=12)
+            return r.json().get("athletes", [])
+        except Exception:
+            return []
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        f_b = executor.submit(_bilgi)
+        f_f = executor.submit(_fikstur)
+        f_k = executor.submit(_kadro)
+        bilgi = f_b.result()
+        fikstur = f_f.result()
+        kadro = f_k.result()
+
+    return bilgi, fikstur, kadro
+
+
+def takim_profilini_ciz(takim_secim, favoriler_list):
+    if st.button("← Aramaya / Ana Sayfaya Dön", use_container_width=True):
+        st.session_state["secilen_takim"] = None
+        st.rerun()
+
+    with st.spinner("Takım bilgileri yükleniyor..."):
+        bilgi, fikstur, kadro = takim_profili_getir(takim_secim["id"])
+
+    takim_adi = bilgi.get("displayName") or takim_secim["ad"]
+    logos = bilgi.get("logos", [])
+    logo_url = logos[0]["href"] if logos else takim_secim.get("logo", "")
+
+    # Son 5 Maç Formunu Hesapla
+    biten_maclar = []
+    for ev in fikstur:
+        comp = ev.get("competitions", [{}])[0]
+        durum_api = comp.get("status", {}).get("type", {}).get("state")
+        if durum_api != "post":
+            continue
+        competitors = comp.get("competitors", [])
+        if len(competitors) < 2:
+            continue
+        biz = next((c for c in competitors if str(c.get("id")) == str(takim_secim["id"])), None)
+        rakip = next((c for c in competitors if str(c.get("id")) != str(takim_secim["id"])), None)
+        if not biz or not rakip:
+            continue
+        try:
+            s_biz = int(biz.get("score", {}).get("value", biz.get("score", 0)))
+            s_rakip = int(rakip.get("score", {}).get("value", rakip.get("score", 0)))
+            sonuc = "G" if s_biz > s_rakip else ("M" if s_biz < s_rakip else "B")
+            biten_maclar.append((ev.get("date", ""), sonuc))
+        except Exception:
+            continue
+
+    biten_maclar.sort(key=lambda x: x[0])
+    son_5 = [x[1] for x in biten_maclar[-5:]]
+
+    form_html = "".join(f"<span class='form-kutu form-{s}'>{s}</span>" for s in son_5)
+    if not form_html:
+        form_html = "<span style='font-size:12px; opacity:0.65;'>Son 5 maç verisi bulunamadı</span>"
+
+    logo_img = f"<img src='{logo_url}' width='82' height='82' style='object-fit:contain; margin-bottom:8px;'>" if logo_url else ""
+
+    st.markdown(
+        f"""
+        <div style="text-align:center; padding:14px 10px; background:rgba(20,26,40,0.75); border:1px solid rgba(255,255,255,0.1); border-radius:14px; margin-bottom:12px;">
+            {logo_img}
+            <h2 style="margin:4px 0 10px 0; font-size:22px;">{takim_adi}</h2>
+            <div style="font-size:11px; opacity:0.7; margin-bottom:6px;">Son 5 Maç Formu</div>
+            <div>{form_html}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    tab_fikstur, tab_kadro = st.tabs(["📅 Fikstür", "👥 Kadro"])
+
+    # --- 1. FİKSTÜR SEKMESİ ---
+    with tab_fikstur:
+        if not fikstur:
+            st.info("Bu takım için fikstür bilgisi bulunamadı.")
+        else:
+            sirali_fikstur = sorted(fikstur, key=lambda x: x.get("date", ""))
+            for ev in sirali_fikstur:
+                comp = ev.get("competitions", [{}])[0]
+                competitors = comp.get("competitors", [])
+                if len(competitors) < 2:
+                    continue
+                ev_s = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
+                dep_s = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
+
+                ev_ad = ev_s.get("team", {}).get("displayName", "")
+                dep_ad = dep_s.get("team", {}).get("displayName", "")
+                ev_l = (ev_s.get("team", {}).get("logos") or [{}])[0].get("href", "") or ev_s.get("team", {}).get("logo", "")
+                dep_l = (dep_s.get("team", {}).get("logos") or [{}])[0].get("href", "") or dep_s.get("team", {}).get("logo", "")
+
+                status_type = comp.get("status", {}).get("type", {})
+                durum_api = status_type.get("state", "pre")
+                dt_utc = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+                dt_tr = dt_utc.astimezone(TR_TZ)
+
+                def _skor_str(c):
+                    sc = c.get("score")
+                    if isinstance(sc, dict):
+                        return sc.get("displayValue", "0")
+                    return str(sc) if sc is not None else "0"
+
+                if durum_api == "pre":
+                    skor = "vs"
+                    alt_yazi = dt_tr.strftime("%d.%m %H:%M")
+                    durum = "pre"
+                elif durum_api == "post":
+                    skor = f"{_skor_str(ev_s)} - {_skor_str(dep_s)}"
+                    alt_yazi = f"MS ({dt_tr.strftime('%d.%m')})"
+                    durum = "post"
+                else:
+                    skor = f"{_skor_str(ev_s)} - {_skor_str(dep_s)}"
+                    alt_yazi = "İY" if status_type.get("name") == "STATUS_HALFTIME" else (comp["status"].get("displayClock") or "CANLI")
+                    durum = "live"
+
+                with st.container(border=True):
+                    st.markdown(
+                        mac_satiri_html(ev_ad, ev_l, dep_ad, dep_l, skor, alt_yazi, favoriler_list, durum=durum),
+                        unsafe_allow_html=True,
+                    )
+
+    # --- 2. KADRO SEKMESİ ---
+    with tab_kadro:
+        if not kadro:
+            st.info("Bu takım için kadro bilgisi bulunamadı.")
+        else:
+            satirlar = ""
+            for p in kadro:
+                ad = p.get("displayName", "-")
+                no = p.get("jersey", "")
+                no_ek = f"<span style='opacity:0.55; font-size:11px; margin-right:4px;'>#{no}</span>" if no else ""
+
+                stat_map = {}
+                for cat in (p.get("statistics") or {}).get("splits", {}).get("categories", []):
+                    for st_item in cat.get("stats", []):
+                        stat_map[st_item.get("name")] = st_item.get("value", 0)
+
+                mac_s = int(stat_map.get("appearances") or 0)
+                gol_s = int(stat_map.get("totalGoals") or 0)
+                asist_s = int(stat_map.get("goalAssists") or 0)
+                sari_s = int(stat_map.get("yellowCards") or 0)
+                kirmizi_s = int(stat_map.get("redCards") or 0)
+
+                satirlar += f"""
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.08);">
+                    <td style="padding:6px 3px; text-align:left;">{no_ek}{ad}</td>
+                    <td style="padding:6px 2px; text-align:center; width:28px;">{mac_s}</td>
+                    <td style="padding:6px 2px; text-align:center; width:28px;"><b>{gol_s}</b></td>
+                    <td style="padding:6px 2px; text-align:center; width:28px;">{asist_s}</td>
+                    <td style="padding:6px 2px; text-align:center; width:26px; color:#facc15;">{sari_s}</td>
+                    <td style="padding:6px 2px; text-align:center; width:26px; color:#ff4b4b;">{kirmizi_s}</td>
+                </tr>
+                """
+
+            st.markdown(
+                f"""
+                <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                    <thead>
+                        <tr style="border-bottom:2px solid rgba(255,255,255,0.16); font-size:11px; opacity:0.85;">
+                            <th style="padding:5px 3px; text-align:left;">Oyuncu</th>
+                            <th style="padding:5px 2px; text-align:center;">M</th>
+                            <th style="padding:5px 2px; text-align:center;">⚽</th>
+                            <th style="padding:5px 2px; text-align:center;">🎯</th>
+                            <th style="padding:5px 2px; text-align:center;">🟨</th>
+                            <th style="padding:5px 2px; text-align:center;">🟥</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {satirlar}
+                    </tbody>
+                </table>
+                """,
+                unsafe_allow_html=True,
+            )
 
 
 # --- FUTBOL API FONKSİYONLARI (ESPN - ÜCRETSİZ & ANAHTARSIZ) ---
@@ -871,14 +1128,59 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None, tarih_iso=None):
 
 
 # --- ANA UYGULAMA ---
-st.title("🏆 Maç & F1 Takip")
-
 if "favoriler" not in st.session_state:
     st.session_state["favoriler"] = favorileri_yukle()
 if "secilen_tarih" not in st.session_state:
     st.session_state["secilen_tarih"] = date.today()
+if "arama_acik" not in st.session_state:
+    st.session_state["arama_acik"] = False
+if "secilen_takim" not in st.session_state:
+    st.session_state["secilen_takim"] = None
 
 favoriler = st.session_state["favoriler"]
+
+# Üst Başlık ve Sağ Üst Arama Butonu
+baslik_col, ara_col = st.columns([5, 1])
+with baslik_col:
+    st.markdown("<h1 style='margin:0; font-size:26px;'>🏆 Maç & F1 Takip</h1>", unsafe_allow_html=True)
+with ara_col:
+    if st.button("🔍", key="arama_toggle", use_container_width=True, help="Takım veya Oyuncu Ara"):
+        st.session_state["arama_acik"] = not st.session_state["arama_acik"]
+        if not st.session_state["arama_acik"]:
+            st.session_state["secilen_takim"] = None
+        st.rerun()
+
+# --- ARAMA PANELİ & TAKIM PROFİLİ ---
+if st.session_state["secilen_takim"]:
+    takim_profilini_ciz(st.session_state["secilen_takim"], favoriler["futbol"])
+    st.stop()
+
+if st.session_state["arama_acik"]:
+    with st.container(border=True):
+        sorgu = st.text_input(
+            "Takım veya oyuncu ara",
+            placeholder="Örn: Fenerbahçe, Barcelona, Arda Güler...",
+            label_visibility="collapsed",
+        )
+        if sorgu and len(sorgu.strip()) >= 2:
+            takim_sonuc, oyuncu_sonuc = espn_arama_yap(sorgu.strip())
+            if not takim_sonuc and not oyuncu_sonuc:
+                st.caption("Sonuç bulunamadı.")
+            else:
+                if takim_sonuc:
+                    st.caption("⚽ Takımlar")
+                    for t in takim_sonuc[:6]:
+                        if st.button(f"🛡️ {t['ad']} ({t['alt']})" if t["alt"] else f"🛡️ {t['ad']}", key=f"ara_t_{t['id']}", use_container_width=True):
+                            st.session_state["secilen_takim"] = t
+                            st.rerun()
+                if oyuncu_sonuc:
+                    st.caption("👤 Oyuncular")
+                    for o in oyuncu_sonuc[:6]:
+                        foto_html = f"<img src='{o['foto']}' width='24' height='24' style='border-radius:50%; object-fit:cover; vertical-align:middle; margin-right:6px;'>" if o["foto"] else "👤 "
+                        st.markdown(
+                            f"<div style='padding:5px 8px; margin:3px 0; background:rgba(255,255,255,0.05); border-radius:7px; font-size:12.5px;'>{foto_html}<b>{o['ad']}</b> <span style='opacity:0.7;'>— {o['alt']}</span></div>",
+                            unsafe_allow_html=True,
+                        )
 
 # Üst Tarih Seçici Çubuğu
 t_col1, t_col2, t_col3 = st.columns([1, 3, 1])
