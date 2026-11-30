@@ -297,8 +297,6 @@ def espn_arama_yap(sorgu):
 
 @st.cache_data(ttl=600)
 def takim_profili_getir(takim_id):
-    bilgi, fikstur, kadro = {}, [], []
-
     def _bilgi():
         try:
             r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}", timeout=12)
@@ -306,9 +304,20 @@ def takim_profili_getir(takim_id):
         except Exception:
             return {}
 
-    def _fikstur():
+    def _fikstur_gecmis():
         try:
             r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/schedule", timeout=12)
+            return r.json().get("events", [])
+        except Exception:
+            return []
+
+    def _fikstur_gelecek():
+        try:
+            r = requests.get(
+                f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/schedule",
+                params={"fixture": "true"},
+                timeout=12,
+            )
             return r.json().get("events", [])
         except Exception:
             return []
@@ -320,13 +329,23 @@ def takim_profili_getir(takim_id):
         except Exception:
             return []
 
-    with ThreadPoolExecutor(max_workers=3) as executor:
+    with ThreadPoolExecutor(max_workers=4) as executor:
         f_b = executor.submit(_bilgi)
-        f_f = executor.submit(_fikstur)
+        f_gec = executor.submit(_fikstur_gecmis)
+        f_gel = executor.submit(_fikstur_gelecek)
         f_k = executor.submit(_kadro)
         bilgi = f_b.result()
-        fikstur = f_f.result()
+        gecmis = f_gec.result()
+        gelecek = f_gel.result()
         kadro = f_k.result()
+
+    # Geçmiş ve oynanmamış maçları birleştir (aynı maç id'si varsa tekilleştir)
+    birlesik = {}
+    for ev in (gecmis + gelecek):
+        ev_id = ev.get("id")
+        if ev_id:
+            birlesik[ev_id] = ev
+    fikstur = list(birlesik.values())
 
     return bilgi, fikstur, kadro
 
@@ -375,14 +394,12 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
     logo_img = f"<img src='{logo_url}' width='82' height='82' style='object-fit:contain; margin-bottom:8px;'>" if logo_url else ""
 
     st.markdown(
-        f"""
-        <div style="text-align:center; padding:14px 10px; background:rgba(20,26,40,0.75); border:1px solid rgba(255,255,255,0.1); border-radius:14px; margin-bottom:12px;">
-            {logo_img}
-            <h2 style="margin:4px 0 10px 0; font-size:22px;">{takim_adi}</h2>
-            <div style="font-size:11px; opacity:0.7; margin-bottom:6px;">Son 5 Maç Formu</div>
-            <div>{form_html}</div>
-        </div>
-        """,
+        f"<div style='text-align:center; padding:14px 10px; background:rgba(20,26,40,0.75); border:1px solid rgba(255,255,255,0.1); border-radius:14px; margin-bottom:12px;'>"
+        f"{logo_img}"
+        f"<h2 style='margin:4px 0 10px 0; font-size:22px;'>{takim_adi}</h2>"
+        f"<div style='font-size:11px; opacity:0.7; margin-bottom:6px;'>Son 5 Maç Formu</div>"
+        f"<div>{form_html}</div>"
+        f"</div>",
         unsafe_allow_html=True,
     )
 
@@ -420,7 +437,7 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
 
                 if durum_api == "pre":
                     skor = "vs"
-                    alt_yazi = dt_tr.strftime("%d.%m %H:%M")
+                    alt_yazi = dt_tr.strftime("%d.%m.%Y %H:%M")
                     durum = "pre"
                 elif durum_api == "post":
                     skor = f"{_skor_str(ev_s)} - {_skor_str(dep_s)}"
@@ -459,35 +476,31 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
                 sari_s = int(stat_map.get("yellowCards") or 0)
                 kirmizi_s = int(stat_map.get("redCards") or 0)
 
-                satirlar += f"""
-                <tr style="border-bottom:1px solid rgba(255,255,255,0.08);">
-                    <td style="padding:6px 3px; text-align:left;">{no_ek}{ad}</td>
-                    <td style="padding:6px 2px; text-align:center; width:28px;">{mac_s}</td>
-                    <td style="padding:6px 2px; text-align:center; width:28px;"><b>{gol_s}</b></td>
-                    <td style="padding:6px 2px; text-align:center; width:28px;">{asist_s}</td>
-                    <td style="padding:6px 2px; text-align:center; width:26px; color:#facc15;">{sari_s}</td>
-                    <td style="padding:6px 2px; text-align:center; width:26px; color:#ff4b4b;">{kirmizi_s}</td>
-                </tr>
-                """
+                satirlar += (
+                    f"<tr style='border-bottom:1px solid rgba(255,255,255,0.08);'>"
+                    f"<td style='padding:6px 3px; text-align:left;'>{no_ek}{ad}</td>"
+                    f"<td style='padding:6px 2px; text-align:center; width:28px;'>{mac_s}</td>"
+                    f"<td style='padding:6px 2px; text-align:center; width:28px;'><b>{gol_s}</b></td>"
+                    f"<td style='padding:6px 2px; text-align:center; width:28px;'>{asist_s}</td>"
+                    f"<td style='padding:6px 2px; text-align:center; width:26px; color:#facc15;'>{sari_s}</td>"
+                    f"<td style='padding:6px 2px; text-align:center; width:26px; color:#ff4b4b;'>{kirmizi_s}</td>"
+                    f"</tr>"
+                )
 
             st.markdown(
-                f"""
-                <table style="width:100%; border-collapse:collapse; font-size:12px;">
-                    <thead>
-                        <tr style="border-bottom:2px solid rgba(255,255,255,0.16); font-size:11px; opacity:0.85;">
-                            <th style="padding:5px 3px; text-align:left;">Oyuncu</th>
-                            <th style="padding:5px 2px; text-align:center;">M</th>
-                            <th style="padding:5px 2px; text-align:center;">⚽</th>
-                            <th style="padding:5px 2px; text-align:center;">🎯</th>
-                            <th style="padding:5px 2px; text-align:center;">🟨</th>
-                            <th style="padding:5px 2px; text-align:center;">🟥</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {satirlar}
-                    </tbody>
-                </table>
-                """,
+                f"<table style='width:100%; border-collapse:collapse; font-size:12px;'>"
+                f"<thead>"
+                f"<tr style='border-bottom:2px solid rgba(255,255,255,0.16); font-size:11px; opacity:0.85;'>"
+                f"<th style='padding:5px 3px; text-align:left;'>Oyuncu</th>"
+                f"<th style='padding:5px 2px; text-align:center;'>M</th>"
+                f"<th style='padding:5px 2px; text-align:center;'>⚽</th>"
+                f"<th style='padding:5px 2px; text-align:center;'>🎯</th>"
+                f"<th style='padding:5px 2px; text-align:center;'>🟨</th>"
+                f"<th style='padding:5px 2px; text-align:center;'>🟥</th>"
+                f"</tr>"
+                f"</thead>"
+                f"<tbody>{satirlar}</tbody>"
+                f"</table>",
                 unsafe_allow_html=True,
             )
 
@@ -852,33 +865,29 @@ def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
 
         arka_plan = "background: rgba(52, 152, 219, 0.22);" if takim_adi in vurgulu else ""
 
-        satirlar += f"""
-        <tr style="border-bottom: 1px solid rgba(255,255,255,0.08); {renk_stil} {arka_plan}">
-            <td style="padding:6px 3px; text-align:center; width:34px;"><b>{sira}</b>{ok}</td>
-            <td style="padding:6px 3px; text-align:left;">{canli_nokta}{logo_html}{yildiz}{takim_adi}</td>
-            <td style="padding:6px 3px; text-align:center; width:28px;">{s['all']['played']}</td>
-            <td style="padding:6px 3px; text-align:center; width:34px;">{av_str}</td>
-            <td style="padding:6px 3px; text-align:center; width:32px;"><b>{s['points']}</b></td>
-        </tr>
-        """
+        satirlar += (
+            f"<tr style='border-bottom: 1px solid rgba(255,255,255,0.08); {renk_stil} {arka_plan}'>"
+            f"<td style='padding:6px 3px; text-align:center; width:34px;'><b>{sira}</b>{ok}</td>"
+            f"<td style='padding:6px 3px; text-align:left;'>{canli_nokta}{logo_html}{yildiz}{takim_adi}</td>"
+            f"<td style='padding:6px 3px; text-align:center; width:28px;'>{s['all']['played']}</td>"
+            f"<td style='padding:6px 3px; text-align:center; width:34px;'>{av_str}</td>"
+            f"<td style='padding:6px 3px; text-align:center; width:32px;'><b>{s['points']}</b></td>"
+            f"</tr>"
+        )
 
     st.markdown(
-        f"""
-        <table style="width:100%; border-collapse:collapse; font-size:13px;">
-            <thead>
-                <tr style="border-bottom: 2px solid rgba(255,255,255,0.16); font-size:11px; opacity:0.8;">
-                    <th style="padding:5px 3px; text-align:center;">#</th>
-                    <th style="padding:5px 3px; text-align:left;">Takım</th>
-                    <th style="padding:5px 3px; text-align:center;">O</th>
-                    <th style="padding:5px 3px; text-align:center;">Av</th>
-                    <th style="padding:5px 3px; text-align:center;">P</th>
-                </tr>
-            </thead>
-            <tbody>
-                {satirlar}
-            </tbody>
-        </table>
-        """,
+        f"<table style='width:100%; border-collapse:collapse; font-size:13px;'>"
+        f"<thead>"
+        f"<tr style='border-bottom: 2px solid rgba(255,255,255,0.16); font-size:11px; opacity:0.8;'>"
+        f"<th style='padding:5px 3px; text-align:center;'>#</th>"
+        f"<th style='padding:5px 3px; text-align:left;'>Takım</th>"
+        f"<th style='padding:5px 3px; text-align:center;'>O</th>"
+        f"<th style='padding:5px 3px; text-align:center;'>Av</th>"
+        f"<th style='padding:5px 3px; text-align:center;'>P</th>"
+        f"</tr>"
+        f"</thead>"
+        f"<tbody>{satirlar}</tbody>"
+        f"</table>",
         unsafe_allow_html=True,
     )
 
@@ -929,14 +938,11 @@ def detaylari_ciz(mac, favoriler_list):
             ev_mi = takim == mac["ev"]
             hiza = "left" if ev_mi else "right"
             st.markdown(
-                f"""
-                <div style="display:flex; justify-content:{'flex-start' if ev_mi else 'flex-end'}; margin:5px 0;">
-                    <div style="text-align:{hiza}; font-size:12.5px; background:rgba(255,255,255,0.06); padding:5px 9px; border-radius:8px; max-width:88%; color:#ffffff;">
-                        <span style="color:#ff4b4b; font-weight:700;">{dk_str}</span> · <span style="opacity:0.7; font-size:11px;">{takim}</span><br>
-                        {metin}
-                    </div>
-                </div>
-                """,
+                f"<div style='display:flex; justify-content:{'flex-start' if ev_mi else 'flex-end'}; margin:5px 0;'>"
+                f"<div style='text-align:{hiza}; font-size:12.5px; background:rgba(255,255,255,0.06); padding:5px 9px; border-radius:8px; max-width:88%; color:#ffffff;'>"
+                f"<span style='color:#ff4b4b; font-weight:700;'>{dk_str}</span> · <span style='opacity:0.7; font-size:11px;'>{takim}</span><br>"
+                f"{metin}"
+                f"</div></div>",
                 unsafe_allow_html=True,
             )
 
@@ -975,13 +981,11 @@ def detaylari_ciz(mac, favoriler_list):
                 v1_str = f"{v1}{ek}" if v1 is not None else "0"
                 v2_str = f"{v2}{ek}" if v2 is not None else "0"
                 st.markdown(
-                    f"""
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 4px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:12.5px; color:#ffffff;">
-                        <b style="width:25%; text-align:left;">{v1_str}</b>
-                        <span style="width:50%; text-align:center; opacity:0.85;">{tr_ad}</span>
-                        <b style="width:25%; text-align:right;">{v2_str}</b>
-                    </div>
-                    """,
+                    f"<div style='display:flex; justify-content:space-between; align-items:center; padding:5px 4px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:12.5px; color:#ffffff;'>"
+                    f"<b style='width:25%; text-align:left;'>{v1_str}</b>"
+                    f"<span style='width:50%; text-align:center; opacity:0.85;'>{tr_ad}</span>"
+                    f"<b style='width:25%; text-align:right;'>{v2_str}</b>"
+                    f"</div>",
                     unsafe_allow_html=True,
                 )
             if not satir_var:
@@ -1070,24 +1074,24 @@ def mac_satiri_html(
         skor_renk = "#d1d5db"
         rozet_html = f"<span class='durum-rozet rozet-pre'>{alt_yazi}</span>"
 
-    return f"""
-    <div style="display:flex; align-items:center; justify-content:space-between; padding:1px 2px 1px 6px; border-left:3px solid {serit_renk}; border-radius:4px;">
-        <div style="flex:1; display:flex; align-items:center; justify-content:flex-end; gap:4px; text-align:right; min-width:0;">
-            {ev_yildiz_html}
-            <span style="font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;">{ev_sira_html}{ev}</span>
-            {ev_img}
-        </div>
-        <div style="min-width:58px; text-align:center; padding:0 3px;">
-            <div style="font-weight:700; font-size:13.5px; color:{skor_renk}; line-height:1.1;">{skor}</div>
-            <div>{rozet_html}</div>
-        </div>
-        <div style="flex:1; display:flex; align-items:center; justify-content:flex-start; gap:4px; text-align:left; min-width:0;">
-            {dep_img}
-            <span style="font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;">{dep}{dep_sira_html}</span>
-            {dep_yildiz_html}
-        </div>
-    </div>
-    """
+    return (
+        f"<div style='display:flex; align-items:center; justify-content:space-between; padding:1px 2px 1px 6px; border-left:3px solid {serit_renk}; border-radius:4px;'>"
+        f"<div style='flex:1; display:flex; align-items:center; justify-content:flex-end; gap:4px; text-align:right; min-width:0;'>"
+        f"{ev_yildiz_html}"
+        f"<span style='font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;'>{ev_sira_html}{ev}</span>"
+        f"{ev_img}"
+        f"</div>"
+        f"<div style='min-width:58px; text-align:center; padding:0 3px;'>"
+        f"<div style='font-weight:700; font-size:13.5px; color:{skor_renk}; line-height:1.1;'>{skor}</div>"
+        f"<div>{rozet_html}</div>"
+        f"</div>"
+        f"<div style='flex:1; display:flex; align-items:center; justify-content:flex-start; gap:4px; text-align:left; min-width:0;'>"
+        f"{dep_img}"
+        f"<span style='font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;'>{dep}{dep_sira_html}</span>"
+        f"{dep_yildiz_html}"
+        f"</div>"
+        f"</div>"
+    )
 
 
 def mac_karti_ciz(mac, favoriler, siralama_map=None, tarih_iso=None):
