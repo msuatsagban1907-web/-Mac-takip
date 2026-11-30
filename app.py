@@ -322,24 +322,33 @@ def takim_profili_getir(takim_id):
         except Exception:
             return []
 
-    def _kadro():
-        try:
-            r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/roster", timeout=12)
-            return r.json().get("athletes", [])
-        except Exception:
-            return []
-
-    with ThreadPoolExecutor(max_workers=4) as executor:
+    with ThreadPoolExecutor(max_workers=3) as executor:
         f_b = executor.submit(_bilgi)
         f_gec = executor.submit(_fikstur_gecmis)
         f_gel = executor.submit(_fikstur_gelecek)
-        f_k = executor.submit(_kadro)
         bilgi = f_b.result()
         gecmis = f_gec.result()
         gelecek = f_gel.result()
-        kadro = f_k.result()
 
-    # Geçmiş ve oynanmamış maçları birleştir (aynı maç id'si varsa tekilleştir)
+    # Takımın kendi lig slug'ını bul (örn: tur.1, eng.1)
+    lig_slug = (bilgi.get("defaultLeague") or {}).get("slug") or ""
+    denenecek_sluglar = [s for s in [lig_slug, "all", "uefa.champions", "uefa.europa"] if s]
+
+    kadro = []
+    for sl in denenecek_sluglar:
+        try:
+            r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=12)
+            ham = r.json().get("athletes", [])
+            if ham:
+                if isinstance(ham[0], dict) and "items" in ham[0]:
+                    for grup in ham:
+                        kadro.extend(grup.get("items", []))
+                else:
+                    kadro = ham
+                break
+        except Exception:
+            continue
+
     birlesik = {}
     for ev in (gecmis + gelecek):
         ev_id = ev.get("id")
@@ -459,50 +468,76 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
         if not kadro:
             st.info("Bu takım için kadro bilgisi bulunamadı.")
         else:
-            satirlar = ""
+            mevkiler = {
+                "🧤 Kaleciler": [],
+                "🛡️ Defans": [],
+                "🎯 Orta Saha": [],
+                "⚽ Forvet": [],
+            }
+
             for p in kadro:
-                ad = p.get("displayName", "-")
-                no = p.get("jersey", "")
-                no_ek = f"<span style='opacity:0.55; font-size:11px; margin-right:4px;'>#{no}</span>" if no else ""
+                pos = p.get("position") or {}
+                pos_ad = (pos.get("name") or "").lower()
+                pos_kis = (pos.get("abbreviation") or "").upper()
 
-                stat_map = {}
-                for cat in (p.get("statistics") or {}).get("splits", {}).get("categories", []):
-                    for st_item in cat.get("stats", []):
-                        stat_map[st_item.get("name")] = st_item.get("value", 0)
+                if "goalkeeper" in pos_ad or pos_kis in ("G", "GK"):
+                    mevkiler["🧤 Kaleciler"].append(p)
+                elif "defender" in pos_ad or pos_kis in ("D", "DF", "CB", "LB", "RB"):
+                    mevkiler["🛡️ Defans"].append(p)
+                elif "forward" in pos_ad or "striker" in pos_ad or pos_kis in ("F", "FW", "ST", "CF"):
+                    mevkiler["⚽ Forvet"].append(p)
+                else:
+                    mevkiler["🎯 Orta Saha"].append(p)
 
-                mac_s = int(stat_map.get("appearances") or 0)
-                gol_s = int(stat_map.get("totalGoals") or 0)
-                asist_s = int(stat_map.get("goalAssists") or 0)
-                sari_s = int(stat_map.get("yellowCards") or 0)
-                kirmizi_s = int(stat_map.get("redCards") or 0)
+            for mevki_baslik, oyuncular in mevkiler.items():
+                if not oyuncular:
+                    continue
 
-                satirlar += (
-                    f"<tr style='border-bottom:1px solid rgba(255,255,255,0.08);'>"
-                    f"<td style='padding:6px 3px; text-align:left;'>{no_ek}{ad}</td>"
-                    f"<td style='padding:6px 2px; text-align:center; width:28px;'>{mac_s}</td>"
-                    f"<td style='padding:6px 2px; text-align:center; width:28px;'><b>{gol_s}</b></td>"
-                    f"<td style='padding:6px 2px; text-align:center; width:28px;'>{asist_s}</td>"
-                    f"<td style='padding:6px 2px; text-align:center; width:26px; color:#facc15;'>{sari_s}</td>"
-                    f"<td style='padding:6px 2px; text-align:center; width:26px; color:#ff4b4b;'>{kirmizi_s}</td>"
+                st.markdown(f"**{mevki_baslik}**")
+                satirlar = ""
+                for p in oyuncular:
+                    ad = p.get("displayName", "-")
+                    no = p.get("jersey", "")
+                    no_ek = f"<span style='opacity:0.55; font-size:11px; margin-right:4px;'>#{no}</span>" if no else ""
+
+                    stat_map = {}
+                    for cat in (p.get("statistics") or {}).get("splits", {}).get("categories", []):
+                        for st_item in cat.get("stats", []):
+                            stat_map[st_item.get("name")] = st_item.get("value", 0)
+
+                    mac_s = int(stat_map.get("appearances") or 0)
+                    gol_s = int(stat_map.get("totalGoals") or 0)
+                    asist_s = int(stat_map.get("goalAssists") or 0)
+                    sari_s = int(stat_map.get("yellowCards") or 0)
+                    kirmizi_s = int(stat_map.get("redCards") or 0)
+
+                    satirlar += (
+                        f"<tr style='border-bottom:1px solid rgba(255,255,255,0.08);'>"
+                        f"<td style='padding:6px 3px; text-align:left;'>{no_ek}{ad}</td>"
+                        f"<td style='padding:6px 2px; text-align:center; width:28px;'>{mac_s}</td>"
+                        f"<td style='padding:6px 2px; text-align:center; width:28px;'><b>{gol_s}</b></td>"
+                        f"<td style='padding:6px 2px; text-align:center; width:28px;'>{asist_s}</td>"
+                        f"<td style='padding:6px 2px; text-align:center; width:26px; color:#facc15;'>{sari_s}</td>"
+                        f"<td style='padding:6px 2px; text-align:center; width:26px; color:#ff4b4b;'>{kirmizi_s}</td>"
+                        f"</tr>"
+                    )
+
+                st.markdown(
+                    f"<table style='width:100%; border-collapse:collapse; font-size:12px; margin-bottom:12px;'>"
+                    f"<thead>"
+                    f"<tr style='border-bottom:2px solid rgba(255,255,255,0.16); font-size:11px; opacity:0.85;'>"
+                    f"<th style='padding:5px 3px; text-align:left;'>Oyuncu</th>"
+                    f"<th style='padding:5px 2px; text-align:center;'>M</th>"
+                    f"<th style='padding:5px 2px; text-align:center;'>⚽</th>"
+                    f"<th style='padding:5px 2px; text-align:center;'>🎯</th>"
+                    f"<th style='padding:5px 2px; text-align:center;'>🟨</th>"
+                    f"<th style='padding:5px 2px; text-align:center;'>🟥</th>"
                     f"</tr>"
+                    f"</thead>"
+                    f"<tbody>{satirlar}</tbody>"
+                    f"</table>",
+                    unsafe_allow_html=True,
                 )
-
-            st.markdown(
-                f"<table style='width:100%; border-collapse:collapse; font-size:12px;'>"
-                f"<thead>"
-                f"<tr style='border-bottom:2px solid rgba(255,255,255,0.16); font-size:11px; opacity:0.85;'>"
-                f"<th style='padding:5px 3px; text-align:left;'>Oyuncu</th>"
-                f"<th style='padding:5px 2px; text-align:center;'>M</th>"
-                f"<th style='padding:5px 2px; text-align:center;'>⚽</th>"
-                f"<th style='padding:5px 2px; text-align:center;'>🎯</th>"
-                f"<th style='padding:5px 2px; text-align:center;'>🟨</th>"
-                f"<th style='padding:5px 2px; text-align:center;'>🟥</th>"
-                f"</tr>"
-                f"</thead>"
-                f"<tbody>{satirlar}</tbody>"
-                f"</table>",
-                unsafe_allow_html=True,
-            )
 
 
 # --- FUTBOL API FONKSİYONLARI (ESPN - ÜCRETSİZ & ANAHTARSIZ) ---
