@@ -174,7 +174,7 @@ def _tek_lig_maclarini_getir(lig_adi, slug, tarih_str):
     return lig_maclari
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=20)
 def gunun_maclarini_getir(tarih_str):
     maclar = []
     with ThreadPoolExecutor(max_workers=len(LIGLER)) as executor:
@@ -187,7 +187,7 @@ def gunun_maclarini_getir(tarih_str):
     return maclar, None
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=20)
 def mac_detaylarini_getir(slug, event_id):
     try:
         r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/summary", params={"event": event_id}, timeout=15)
