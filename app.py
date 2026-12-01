@@ -117,17 +117,21 @@ st.session_state.setdefault("arama_acik", False)
 st.session_state.setdefault("secilen_takim", None)
 favoriler = st.session_state["favoriler"]
 
-# --- ÜST BAŞLIK & ARAMA ---
-baslik_col, ara_col = st.columns([5, 1])
-with baslik_col:
-    st.markdown("<h1 style='margin:0; font-size:26px;'>🏆 Maç & F1 Takip</h1>", unsafe_allow_html=True)
-with ara_col:
-    if st.button("🔍", key="arama_toggle", use_container_width=True, help="Takım veya Oyuncu Ara"):
-        st.session_state["arama_acik"] = not st.session_state["arama_acik"]
-        if not st.session_state["arama_acik"]:
-            st.session_state["secilen_takim"] = None
-        st.rerun()
+AYLAR_TR = ["", "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
 
+# --- ÜST BAŞLIK & SAĞ ÜST BÜYÜTEÇ ---
+st.markdown(
+    """
+    <div class="ust-bar">
+        <div class="ust-bosluk"></div>
+        <div class="uygulama-baslik">⚡ Saha &amp; Pist</div>
+        <a class="ara-ikon" href="?ara=1" target="_self">🔍</a>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# --- TAKIM PROFİLİ VEYA ARAMA PANELİ ---
 if st.session_state["secilen_takim"]:
     takim_profilini_ciz(st.session_state["secilen_takim"], favoriler["futbol"])
     st.stop()
@@ -152,31 +156,21 @@ if st.session_state["arama_acik"]:
                         foto_h = f"<img src='{o['foto']}' width='24' height='24' style='border-radius:50%; object-fit:cover; vertical-align:middle; margin-right:6px;'>" if o["foto"] else "👤 "
                         st.markdown(f"<div style='padding:5px 8px; margin:3px 0; background:rgba(255,255,255,0.05); border-radius:7px; font-size:12.5px;'>{foto_h}<b>{o['ad']}</b> <span style='opacity:0.7;'>— {o['alt']}</span></div>", unsafe_allow_html=True)
 
-# --- TARİH SEÇİCİ ---
-t_col1, t_col2, t_col3 = st.columns([1, 3, 1])
-with t_col1:
-    if st.button("◀", use_container_width=True, help="Önceki Gün"):
-        st.session_state["secilen_tarih"] -= timedelta(days=1)
-        st.rerun()
-with t_col2:
-    yeni_tarih = st.date_input("Tarih", value=st.session_state["secilen_tarih"], label_visibility="collapsed")
-    if yeni_tarih != st.session_state["secilen_tarih"]:
-        st.session_state["secilen_tarih"] = yeni_tarih
-        st.rerun()
-with t_col3:
-    if st.button("▶", use_container_width=True, help="Sonraki Gün"):
-        st.session_state["secilen_tarih"] += timedelta(days=1)
-        st.rerun()
-
+# --- YATAY TARİH ÇUBUĞU (5 GÜN) ---
 secilen_tarih = st.session_state["secilen_tarih"]
+tarih_kutulari = ""
+for fark in (-2, -1, 0, 1, 2):
+    gun = secilen_tarih + timedelta(days=fark)
+    aktif_cls = " aktif" if fark == 0 else ""
+    tarih_kutulari += (
+        f"<a class='tarih-kutu{aktif_cls}' href='?t={gun.strftime('%Y-%m-%d')}' target='_self'>"
+        f"<b>{gun.day}</b>{AYLAR_TR[gun.month]}</a>"
+    )
+
+st.markdown(f"<div class='tarih-cubugu'>{tarih_kutulari}</div>", unsafe_allow_html=True)
+
 tarih_iso = secilen_tarih.strftime("%Y-%m-%d")
 sezon = secilen_tarih.year if secilen_tarih.month >= 7 else secilen_tarih.year - 1
-
-with st.sidebar:
-    st.header("Filtreler")
-    secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
-
-ana_tab1, ana_tab2 = st.tabs(["⚽ Futbol", "🏎️ Formula 1"])
 
 # ==================== FUTBOL SEKMESİ ====================
 with ana_tab1:
