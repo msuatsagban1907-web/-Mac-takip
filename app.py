@@ -21,25 +21,69 @@ if os.path.exists("style.css"):
     with open("style.css", "r", encoding="utf-8") as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
-# --- URL PARAMETRELERİ ---
-if "t" in st.query_params:
-    try:
-        st.session_state["secilen_tarih"] = datetime.strptime(st.query_params["t"], "%Y-%m-%d").date()
-    except Exception:
-        pass
+/* Üst Başlık ve Sağ Üst Büyüteç */
+.ust-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+.ust-bosluk {
+    width: 34px;
+}
+.uygulama-baslik {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: #ffffff;
+    text-align: center;
+    margin: 0;
+}
+a.ara-ikon {
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    text-decoration: none !important;
+    font-size: 16px;
+}
 
-if "fav" in st.query_params:
-    st.session_state["acilis_gosterildi"] = True
-    fav_takim = st.query_params["fav"]
-    fav_veri = favorileri_yukle()
-    if fav_takim in fav_veri["futbol"]:
-        fav_veri["futbol"].remove(fav_takim)
-    else:
-        fav_veri["futbol"].append(fav_takim)
-    favorileri_kaydet(fav_veri)
-    st.session_state["favoriler"] = fav_veri
-    st.query_params.clear()
-    st.rerun()
+/* Yatay Tarih Çubuğu */
+.tarih-cubugu {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    background: rgba(20, 26, 40, 0.75);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 5px;
+    margin-bottom: 12px;
+}
+a.tarih-kutu {
+    flex: 1;
+    text-align: center;
+    text-decoration: none !important;
+    padding: 6px 2px;
+    border-radius: 8px;
+    color: #9ca3af !important;
+    font-size: 11px;
+    line-height: 1.25;
+}
+a.tarih-kutu b {
+    display: block;
+    font-size: 14px;
+    color: #ffffff;
+}
+a.tarih-kutu.aktif {
+    background: rgba(255, 75, 75, 0.22);
+    border: 1px solid rgba(255, 75, 75, 0.55);
+    color: #ffffff !important;
+}
 
 # --- AÇILIŞ EKRANI ---
 if "acilis_gosterildi" not in st.session_state:
