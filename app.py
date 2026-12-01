@@ -6,9 +6,9 @@ from config import LIGLER, favorileri_kaydet, favorileri_yukle
 from api.espn import (
     coklu_siralama_haritasi_getir,
     eleme_turlarini_getir,
-    espn_arama_yap,
     gunun_maclarini_getir,
     lig_puan_durumu_getir,
+    tum_takimlari_getir,
 )
 from ui.f1 import f1_sekmesini_ciz
 from ui.futbol import mac_karti_ciz, mac_satiri_html, puan_tablosu_ciz, takim_profilini_ciz
@@ -136,30 +136,26 @@ with st.container(key="ust_bar"):
                 st.session_state["secilen_takim"] = None
             st.rerun()
 
-# --- TAKIM PROFİLİ VEYA ARAMA PANELİ ---
+# --- TAKIM PROFİLİ VEYA ANLIK ARAMA PANELİ ---
 if st.session_state["secilen_takim"]:
     takim_profilini_ciz(st.session_state["secilen_takim"], favoriler["futbol"])
     st.stop()
 
 if st.session_state["arama_acik"]:
     with st.container(border=True):
-        sorgu = st.text_input("Takım veya oyuncu ara", placeholder="Örn: Fenerbahçe, Barcelona, Arda Güler...", label_visibility="collapsed")
-        if sorgu and len(sorgu.strip()) >= 2:
-            takim_sonuc, oyuncu_sonuc = espn_arama_yap(sorgu.strip())
-            if not takim_sonuc and not oyuncu_sonuc:
-                st.caption("Sonuç bulunamadı.")
-            else:
-                if takim_sonuc:
-                    st.caption("⚽ Takımlar")
-                    for t in takim_sonuc[:6]:
-                        if st.button(f"🛡️ {t['ad']} ({t['alt']})" if t["alt"] else f"🛡️ {t['ad']}", key=f"ara_t_{t['id']}", use_container_width=True):
-                            st.session_state["secilen_takim"] = t
-                            st.rerun()
-                if oyuncu_sonuc:
-                    st.caption("👤 Oyuncular")
-                    for o in oyuncu_sonuc[:6]:
-                        foto_h = f"<img src='{o['foto']}' width='24' height='24' style='border-radius:50%; object-fit:cover; vertical-align:middle; margin-right:6px;'>" if o["foto"] else "👤 "
-                        st.markdown(f"<div style='padding:5px 8px; margin:3px 0; background:rgba(255,255,255,0.05); border-radius:7px; font-size:12.5px;'>{foto_h}<b>{o['ad']}</b> <span style='opacity:0.7;'>— {o['alt']}</span></div>", unsafe_allow_html=True)
+        tum_takimlar = tum_takimlari_getir()
+        secilen = st.selectbox(
+            "Takım ara",
+            options=tum_takimlar,
+            index=None,
+            format_func=lambda t: f"{t['ad']} ({t['alt']})",
+            placeholder="Takım yaz... (Örn: Fenerbahçe, Arsenal)",
+            label_visibility="collapsed",
+        )
+        if secilen:
+            st.session_state["secilen_takim"] = secilen
+            st.session_state["arama_acik"] = False
+            st.rerun()
 
 # --- YATAY TARİH ÇUBUĞU (SAYFA YENİLEMEDEN) ---
 secilen_tarih = st.session_state["secilen_tarih"]
