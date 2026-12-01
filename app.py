@@ -128,18 +128,21 @@ if st.session_state["arama_acik"]:
                         foto_h = f"<img src='{o['foto']}' width='24' height='24' style='border-radius:50%; object-fit:cover; vertical-align:middle; margin-right:6px;'>" if o["foto"] else "👤 "
                         st.markdown(f"<div style='padding:5px 8px; margin:3px 0; background:rgba(255,255,255,0.05); border-radius:7px; font-size:12.5px;'>{foto_h}<b>{o['ad']}</b> <span style='opacity:0.7;'>— {o['alt']}</span></div>", unsafe_allow_html=True)
 
-# --- YATAY TARİH ÇUBUĞU (5 GÜN) ---
+# --- YATAY TARİH ÇUBUĞU (SAYFA YENİLEMEDEN) ---
 secilen_tarih = st.session_state["secilen_tarih"]
-tarih_kutulari = ""
-for fark in (-2, -1, 0, 1, 2):
-    gun = secilen_tarih + timedelta(days=fark)
-    aktif_cls = " aktif" if fark == 0 else ""
-    tarih_kutulari += (
-        f"<a class='tarih-kutu{aktif_cls}' href='?t={gun.strftime('%Y-%m-%d')}' target='_self'>"
-        f"<b>{gun.day}</b>{AYLAR_TR[gun.month]}</a>"
-    )
+gunler = [secilen_tarih + timedelta(days=fark) for fark in (-2, -1, 0, 1, 2)]
+gun_etiketleri = {g: f"{g.day} {AYLAR_TR[g.month]}" for g in gunler}
 
-st.markdown(f"<div class='tarih-cubugu'>{tarih_kutulari}</div>", unsafe_allow_html=True)
+yeni_tarih = st.segmented_control(
+    "Tarih",
+    options=gunler,
+    format_func=lambda g: gun_etiketleri[g],
+    default=secilen_tarih,
+    label_visibility="collapsed",
+)
+if yeni_tarih and yeni_tarih != secilen_tarih:
+    st.session_state["secilen_tarih"] = yeni_tarih
+    st.rerun()
 
 tarih_iso = secilen_tarih.strftime("%Y-%m-%d")
 sezon = secilen_tarih.year if secilen_tarih.month >= 7 else secilen_tarih.year - 1
@@ -148,10 +151,16 @@ with st.sidebar:
     st.header("Filtreler")
     secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
 
-ana_tab1, ana_tab2 = st.tabs(["⚽ Futbol", "🏎️ Formula 1"])
+# --- SPOR SEÇİMİ (SADECE SEÇİLİ OLAN ÇALIŞIR) ---
+ana_mod = st.segmented_control(
+    "Spor",
+    options=["⚽ Futbol", "🏎️ Formula 1"],
+    default="⚽ Futbol",
+    label_visibility="collapsed",
+)
 
-# ==================== FUTBOL SEKMESİ ====================
-with ana_tab1:
+# ==================== FUTBOL ====================
+if ana_mod == "⚽ Futbol":
     f_tab1, f_tab2, f_tab3 = st.tabs(["📅 Maçlar", "🏆 Puan Durumu", "⚔️ Eleme Turları"])
     with f_tab1:
         if st.button("🔄 Skorları Yenile", use_container_width=True):
@@ -230,6 +239,6 @@ with ana_tab1:
                     with st.container(border=True):
                         st.markdown(mac_satiri_html(m["ev"], m["ev_logo"], m["deplasman"], m["dep_logo"], m["skor"], m["zaman"], favoriler["futbol"], durum=m.get("durum", "pre"), tarih_iso=tarih_iso), unsafe_allow_html=True)
 
-# ==================== FORMULA 1 SEKMESİ ====================
-with ana_tab2:
+# ==================== FORMULA 1 ====================
+elif ana_mod == "🏎️ Formula 1":
     f1_sekmesini_ciz(secilen_tarih, favoriler)
