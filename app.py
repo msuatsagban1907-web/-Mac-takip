@@ -14,82 +14,54 @@ from api.espn import (
 from ui.f1 import f1_sekmesini_ciz
 from ui.futbol import mac_karti_ciz, mac_satiri_html, puan_tablosu_ciz, takim_profilini_ciz
 
-st.set_page_config(page_title="Maç & F1 Takip", page_icon="⚽", layout="centered")
+st.set_page_config(page_title="Saha & Pist", page_icon="⚡", layout="centered")
 
 # --- CSS YÜKLE ---
 if os.path.exists("style.css"):
     with open("style.css", "r", encoding="utf-8") as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
-/* Üst Başlık ve Sağ Üst Büyüteç */
-.ust-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 10px;
-}
-.ust-bosluk {
-    width: 34px;
-}
-.uygulama-baslik {
-    font-size: 19px;
-    font-weight: 700;
-    letter-spacing: 0.6px;
-    color: #ffffff;
-    text-align: center;
-    margin: 0;
-}
-a.ara-ikon {
-    width: 34px;
-    height: 34px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 10px;
-    text-decoration: none !important;
-    font-size: 16px;
-}
+# --- URL PARAMETRELERİ ---
+if "t" in st.query_params:
+    st.session_state["acilis_gosterildi"] = True
+    try:
+        st.session_state["secilen_tarih"] = datetime.strptime(st.query_params["t"], "%Y-%m-%d").date()
+    except Exception:
+        pass
+    st.query_params.clear()
+    st.rerun()
 
-/* Yatay Tarih Çubuğu */
-.tarih-cubugu {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 5px;
-    background: rgba(20, 26, 40, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
-    padding: 5px;
-    margin-bottom: 12px;
-}
-a.tarih-kutu {
-    flex: 1;
-    text-align: center;
-    text-decoration: none !important;
-    padding: 6px 2px;
-    border-radius: 8px;
-    color: #9ca3af !important;
-    font-size: 11px;
-    line-height: 1.25;
-}
-a.tarih-kutu b {
-    display: block;
-    font-size: 14px;
-    color: #ffffff;
-}
-a.tarih-kutu.aktif {
-    background: rgba(255, 75, 75, 0.22);
-    border: 1px solid rgba(255, 75, 75, 0.55);
-    color: #ffffff !important;
-}
+if "ara" in st.query_params:
+    st.session_state["acilis_gosterildi"] = True
+    st.session_state["arama_acik"] = not st.session_state.get("arama_acik", False)
+    if not st.session_state["arama_acik"]:
+        st.session_state["secilen_takim"] = None
+    st.query_params.clear()
+    st.rerun()
+
+if "fav" in st.query_params:
+    st.session_state["acilis_gosterildi"] = True
+    fav_takim = st.query_params["fav"]
+    fav_veri = favorileri_yukle()
+    if fav_takim in fav_veri["futbol"]:
+        fav_veri["futbol"].remove(fav_takim)
+    else:
+        fav_veri["futbol"].append(fav_takim)
+    favorileri_kaydet(fav_veri)
+    st.session_state["favoriler"] = fav_veri
+    st.query_params.clear()
+    st.rerun()
 
 # --- AÇILIŞ EKRANI ---
 if "acilis_gosterildi" not in st.session_state:
     st.session_state["acilis_gosterildi"] = True
     logo_yolu, mime = None, None
-    for dosya, tip in [("logo.jpg", "image/jpeg"), ("logo.png", "image/png"), ("logo.png.jpg", "image/jpeg")]:
+    for dosya, tip in [
+        ("logo.png .JPG", "image/jpeg"),
+        ("logo.jpg", "image/jpeg"),
+        ("logo.png", "image/png"),
+        ("logo.png.jpg", "image/jpeg"),
+    ]:
         if os.path.exists(dosya):
             logo_yolu, mime = dosya, tip
             break
@@ -105,7 +77,7 @@ if "acilis_gosterildi" not in st.session_state:
                 .splash-ekran img {{ width: 120px; height: 120px; border-radius: 26px; animation: nefes 1.2s ease-in-out infinite; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }}
                 .splash-ekran span {{ color: #ffffff; font-size: 18px; font-weight: 600; letter-spacing: 0.5px; }}
             </style>
-            <div class="splash-ekran"><img src="data:{mime};base64,{logo_b64}"><span>Maç & F1 Takip</span></div>
+            <div class="splash-ekran"><img src="data:{mime};base64,{logo_b64}"><span>Saha &amp; Pist</span></div>
             """,
             unsafe_allow_html=True,
         )
@@ -171,6 +143,12 @@ st.markdown(f"<div class='tarih-cubugu'>{tarih_kutulari}</div>", unsafe_allow_ht
 
 tarih_iso = secilen_tarih.strftime("%Y-%m-%d")
 sezon = secilen_tarih.year if secilen_tarih.month >= 7 else secilen_tarih.year - 1
+
+with st.sidebar:
+    st.header("Filtreler")
+    secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
+
+ana_tab1, ana_tab2 = st.tabs(["⚽ Futbol", "🏎️ Formula 1"])
 
 # ==================== FUTBOL SEKMESİ ====================
 with ana_tab1:
