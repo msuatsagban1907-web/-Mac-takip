@@ -30,14 +30,6 @@ if "t" in st.query_params:
     st.query_params.clear()
     st.rerun()
 
-if "ara" in st.query_params:
-    st.session_state["acilis_gosterildi"] = True
-    st.session_state["arama_acik"] = not st.session_state.get("arama_acik", False)
-    if not st.session_state["arama_acik"]:
-        st.session_state["secilen_takim"] = None
-    st.query_params.clear()
-    st.rerun()
-
 if "fav" in st.query_params:
     st.session_state["acilis_gosterildi"] = True
     fav_takim = st.query_params["fav"]
@@ -132,17 +124,17 @@ favoriler = st.session_state["favoriler"]
 
 AYLAR_TR = ["", "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
 
-# --- ÜST BAŞLIK & SAĞ ÜST BÜYÜTEÇ ---
-st.markdown(
-    """
-    <div class="ust-bar">
-        <div class="ust-bosluk"></div>
-        <div class="uygulama-baslik">⚡ Saha &amp; Pist</div>
-        <a class="ara-ikon" href="?ara=1" target="_self">🔍</a>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+# --- ÜST BAŞLIK & SAĞ ÜST BÜYÜTEÇ (SAYFA YENİLEMEDEN) ---
+with st.container(key="ust_bar"):
+    baslik_col, ara_col = st.columns([5, 1], vertical_alignment="center")
+    with baslik_col:
+        st.markdown("<div class='uygulama-baslik'>⚡ Saha &amp; Pist</div>", unsafe_allow_html=True)
+    with ara_col:
+        if st.button("🔍", key="arama_btn", use_container_width=True):
+            st.session_state["arama_acik"] = not st.session_state["arama_acik"]
+            if not st.session_state["arama_acik"]:
+                st.session_state["secilen_takim"] = None
+            st.rerun()
 
 # --- TAKIM PROFİLİ VEYA ARAMA PANELİ ---
 if st.session_state["secilen_takim"]:
