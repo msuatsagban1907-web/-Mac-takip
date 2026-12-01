@@ -323,6 +323,7 @@ def detaylari_ciz(mac, favoriler_list):
             puan_tablosu_ciz(canli_tablo, mac["slug"], favoriler_list, vurgulu_takimlar=[mac["ev"], mac["deplasman"]])
 
 
+@st.fragment
 def mac_karti_ciz(mac, favoriler, siralama_map=None, tarih_iso=None):
     with st.container(border=True):
         lig_sira = (siralama_map or {}).get(mac["lig"], {})
@@ -338,9 +339,9 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None, tarih_iso=None):
         if mac["id"] in acik_maclar:
             if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
                 acik_maclar.remove(mac["id"])
-                st.rerun()
+                st.rerun(scope="fragment")
             detaylari_ciz(mac, favoriler)
         else:
             if st.button("📊 Maç Detayları", key=f"detay_{mac['id']}", use_container_width=True):
                 acik_maclar.add(mac["id"])
-                st.rerun()
+                st.rerun(scope="fragment")
