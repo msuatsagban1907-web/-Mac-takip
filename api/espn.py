@@ -351,6 +351,7 @@ def eleme_turlarini_getir(slug, sezon):
     except Exception as ex:
         return {}, f"Eleme turları alınamadı: {ex}"
 
+
 @st.cache_data(ttl=86400)
 def tum_takimlari_getir():
     def _lig_takimlari(lig_adi, slug):
