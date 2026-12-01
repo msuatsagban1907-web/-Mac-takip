@@ -9,7 +9,6 @@ from api.espn import (
     espn_arama_yap,
     gunun_maclarini_getir,
     lig_puan_durumu_getir,
-    mac_detaylarini_getir,
 )
 from ui.f1 import f1_sekmesini_ciz
 from ui.futbol import mac_karti_ciz, mac_satiri_html, puan_tablosu_ciz, takim_profilini_ciz
@@ -82,6 +81,48 @@ if "acilis_gosterildi" not in st.session_state:
             unsafe_allow_html=True,
         )
 
+# --- 20 SANİYEDE BİR OTOMATİK YENİLENEN MAÇ LİSTESİ ---
+@st.fragment(run_every=20)
+def canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler_futbol, tarih_iso):
+    st.caption("🟢 Skorlar 20 saniyede bir otomatik yenilenir")
+    maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y%m%d"))
+    if hata:
+        st.error(f"Hata: {hata}")
+        return
+
+    gunun_maclari = [m for m in maclar if m["lig"] in secilen_ligler]
+    if not gunun_maclari:
+        st.info("Bu tarih ve lig filtresi için futbol maçı bulunamadı.")
+        return
+
+    siralama_map = coklu_siralama_haritasi_getir(tuple(sorted({m["lig"] for m in gunun_maclari})))
+    favori_maclar = [m for m in gunun_maclari if m["ev"] in favoriler_futbol or m["deplasman"] in favoriler_futbol]
+    kalan = [m for m in gunun_maclari if m not in favori_maclar]
+    canli_maclar = [m for m in kalan if m.get("durum") == "live"]
+    diger_maclar = [m for m in kalan if m.get("durum") != "live"]
+
+    if favori_maclar:
+        st.subheader("⭐ Favori Maçlarım")
+        for mac in favori_maclar:
+            st.caption(mac["lig"])
+            mac_karti_ciz(mac, favoriler_futbol, siralama_map, tarih_iso)
+        st.divider()
+
+    if canli_maclar:
+        st.subheader("🔴 Canlı Maçlar")
+        for mac in canli_maclar:
+            st.caption(mac["lig"])
+            mac_karti_ciz(mac, favoriler_futbol, siralama_map, tarih_iso)
+        st.divider()
+
+    for lig in secilen_ligler:
+        lig_maclari = [m for m in diger_maclar if m["lig"] == lig]
+        if lig_maclari:
+            st.subheader(lig)
+            for mac in lig_maclari:
+                mac_karti_ciz(mac, favoriler_futbol, siralama_map, tarih_iso)
+
+
 # --- STATE BAŞLATMA ---
 st.session_state.setdefault("favoriler", favorileri_yukle())
 st.session_state.setdefault("secilen_tarih", date.today())
@@ -151,7 +192,7 @@ with st.sidebar:
     st.header("Filtreler")
     secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
 
-# --- SPOR SEÇİMİ (SADECE SEÇİLİ OLAN ÇALIŞIR) ---
+# --- SPOR SEÇİMİ ---
 ana_mod = st.segmented_control(
     "Spor",
     options=["⚽ Futbol", "🏎️ Formula 1"],
@@ -163,56 +204,18 @@ ana_mod = st.segmented_control(
 if ana_mod == "⚽ Futbol":
     f_tab1, f_tab2, f_tab3 = st.tabs(["📅 Maçlar", "🏆 Puan Durumu", "⚔️ Eleme Turları"])
     with f_tab1:
-        if st.button("🔄 Skorları Yenile", use_container_width=True):
-            gunun_maclarini_getir.clear()
-            mac_detaylarini_getir.clear()
-            st.rerun()
+        maclar_yan, _ = gunun_maclarini_getir(secilen_tarih.strftime("%Y%m%d"))
+        with st.sidebar:
+            st.divider()
+            st.header("⭐ Favori Futbol Takımları")
+            gunun_takimlari = sorted({m["ev"] for m in (maclar_yan or [])} | {m["deplasman"] for m in (maclar_yan or [])} | set(favoriler["futbol"]))
+            yeni_futbol_fav = st.multiselect("Üstte sabitlenecek takımlar:", options=gunun_takimlari, default=favoriler["futbol"])
+            if yeni_futbol_fav != favoriler["futbol"]:
+                favoriler["futbol"] = yeni_futbol_fav
+                favorileri_kaydet(favoriler)
+                st.rerun()
 
-        maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y%m%d"))
-        if hata:
-            st.error(f"Hata: {hata}")
-        else:
-            gunun_maclari = [m for m in maclar if m["lig"] in secilen_ligler]
-            siralama_map = coklu_siralama_haritasi_getir(tuple(sorted({m["lig"] for m in gunun_maclari})))
-
-            with st.sidebar:
-                st.divider()
-                st.header("⭐ Favori Futbol Takımları")
-                gunun_takimlari = sorted({m["ev"] for m in maclar} | {m["deplasman"] for m in maclar} | set(favoriler["futbol"]))
-                yeni_futbol_fav = st.multiselect("Üstte sabitlenecek takımlar:", options=gunun_takimlari, default=favoriler["futbol"])
-                if yeni_futbol_fav != favoriler["futbol"]:
-                    favoriler["futbol"] = yeni_futbol_fav
-                    favorileri_kaydet(favoriler)
-                    st.rerun()
-
-            if not gunun_maclari:
-                st.info("Bu tarih ve lig filtresi için futbol maçı bulunamadı.")
-            else:
-                favori_maclar = [m for m in gunun_maclari if m["ev"] in favoriler["futbol"] or m["deplasman"] in favoriler["futbol"]]
-                kalan = [m for m in gunun_maclari if m not in favori_maclar]
-                canli_maclar = [m for m in kalan if m.get("durum") == "live"]
-                diger_maclar = [m for m in kalan if m.get("durum") != "live"]
-
-                if favori_maclar:
-                    st.subheader("⭐ Favori Maçlarım")
-                    for mac in favori_maclar:
-                        st.caption(mac["lig"])
-                        mac_karti_ciz(mac, favoriler["futbol"], siralama_map, tarih_iso)
-                    st.divider()
-
-                if canli_maclar:
-                    st.subheader("🔴 Canlı Maçlar")
-                    for mac in canli_maclar:
-                        st.caption(mac["lig"])
-                        mac_karti_ciz(mac, favoriler["futbol"], siralama_map, tarih_iso)
-                    st.divider()
-
-                for lig in secilen_ligler:
-                    lig_maclari = [m for m in diger_maclar if m["lig"] == lig]
-                    if lig_maclari:
-                        st.subheader(lig)
-                        for mac in lig_maclari:
-                            mac_karti_ciz(mac, favoriler["futbol"], siralama_map, tarih_iso)
+        canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler["futbol"], tarih_iso)
 
     with f_tab2:
         secilen_puan_ligi = st.selectbox("Lig Seç", list(LIGLER.keys()))
