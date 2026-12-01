@@ -350,3 +350,40 @@ def eleme_turlarini_getir(slug, sezon):
         return turlar, None
     except Exception as ex:
         return {}, f"Eleme turları alınamadı: {ex}"
+
+@st.cache_data(ttl=86400)
+def tum_takimlari_getir():
+    def _lig_takimlari(lig_adi, slug):
+        liste = []
+        try:
+            r = requests.get(
+                f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams",
+                params={"limit": 100},
+                timeout=12,
+            )
+            takimlar = r.json()["sports"][0]["leagues"][0]["teams"]
+            for item in takimlar:
+                t = item.get("team", {})
+                t_id = t.get("id")
+                if not t_id:
+                    continue
+                logos = t.get("logos", [])
+                liste.append({
+                    "id": str(t_id),
+                    "ad": t.get("displayName", ""),
+                    "alt": lig_adi,
+                    "logo": logos[0]["href"] if logos else "",
+                })
+        except Exception:
+            pass
+        return liste
+
+    birlesik = {}
+    with ThreadPoolExecutor(max_workers=len(LIGLER)) as executor:
+        futures = [executor.submit(_lig_takimlari, ad, sl) for ad, sl in LIGLER.items()]
+        for future in futures:
+            for t in future.result():
+                if t["id"] not in birlesik:
+                    birlesik[t["id"]] = t
+
+    return sorted(birlesik.values(), key=lambda x: x["ad"].lower())
