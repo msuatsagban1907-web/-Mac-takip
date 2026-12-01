@@ -1,1 +1,352 @@
+import copy
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone
+import requests
+import streamlit as st
+from config import ESPN_BASE, ESPN_SEARCH_URL, LIGLER, TR_TZ
 
+
+@st.cache_data(ttl=600)
+def espn_arama_yap(sorgu):
+    takimlar, oyuncular = [], []
+    try:
+        r = requests.get(ESPN_SEARCH_URL, params={"query": sorgu, "limit": 12}, timeout=12)
+        veri = r.json()
+        for grup in veri.get("results", []):
+            g_tip = grup.get("type")
+            for item in grup.get("contents", []):
+                if item.get("sport") != "soccer":
+                    continue
+                uid = item.get("uid", "")
+                resim = (item.get("image") or {}).get("default") or ""
+                if g_tip == "team":
+                    takim_id = uid.split("t:")[-1] if "t:" in uid else ""
+                    if not takim_id:
+                        continue
+                    takimlar.append({
+                        "id": takim_id,
+                        "ad": item.get("displayName", ""),
+                        "alt": item.get("subtitle", ""),
+                        "logo": resim,
+                    })
+                elif g_tip == "player":
+                    oyuncu_id = uid.split("a:")[-1] if "a:" in uid else ""
+                    oyuncular.append({
+                        "id": oyuncu_id,
+                        "ad": item.get("displayName", ""),
+                        "alt": item.get("subtitle", ""),
+                        "foto": resim,
+                    })
+    except Exception:
+        pass
+    return takimlar, oyuncular
+
+
+@st.cache_data(ttl=600)
+def takim_profili_getir(takim_id):
+    def _bilgi():
+        try:
+            r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}", timeout=12)
+            return r.json().get("team", {})
+        except Exception:
+            return {}
+
+    def _fikstur(gelecek=False):
+        try:
+            params = {"fixture": "true"} if gelecek else None
+            r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/schedule", params=params, timeout=12)
+            return r.json().get("events", [])
+        except Exception:
+            return []
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        f_b = executor.submit(_bilgi)
+        f_gec = executor.submit(_fikstur, False)
+        f_gel = executor.submit(_fikstur, True)
+        bilgi, gecmis, gelecek = f_b.result(), f_gec.result(), f_gel.result()
+
+    lig_slug = (bilgi.get("defaultLeague") or {}).get("slug") or ""
+    denenecek_sluglar = [s for s in [lig_slug, "all", "uefa.champions", "uefa.europa"] if s]
+
+    kadro = []
+    for sl in denenecek_sluglar:
+        try:
+            r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=12)
+            ham = r.json().get("athletes", [])
+            if ham:
+                if isinstance(ham[0], dict) and "items" in ham[0]:
+                    for grup in ham:
+                        kadro.extend(grup.get("items", []))
+                else:
+                    kadro = ham
+                break
+        except Exception:
+            continue
+
+    birlesik = {ev.get("id"): ev for ev in (gecmis + gelecek) if ev.get("id")}
+    return bilgi, list(birlesik.values()), kadro
+
+
+@st.cache_data(ttl=600)
+def avrupa_kadrosu_getir(takim_id):
+    avrupa_kupalari = [
+        ("uefa.champions", "Şampiyonlar Ligi"),
+        ("uefa.europa", "Avrupa Ligi"),
+        ("uefa.europa.conf", "Konferans Ligi"),
+    ]
+
+    def _cek(slug, ad):
+        try:
+            r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams/{takim_id}/roster", timeout=10)
+            ham = r.json().get("athletes", [])
+            if not ham:
+                return None, None
+            liste = []
+            if isinstance(ham[0], dict) and "items" in ham[0]:
+                for grup in ham:
+                    liste.extend(grup.get("items", []))
+            else:
+                liste = ham
+            return (ad, liste) if liste else (None, None)
+        except Exception:
+            return None, None
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        futures = [executor.submit(_cek, slug, ad) for slug, ad in avrupa_kupalari]
+        for future in futures:
+            kupa_adi, liste = future.result()
+            if liste:
+                return kupa_adi, liste
+    return None, []
+
+
+def _tek_lig_maclarini_getir(lig_adi, slug, tarih_str):
+    lig_maclari = []
+    try:
+        r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/scoreboard", params={"dates": tarih_str}, timeout=12)
+        events = r.json().get("events", [])
+    except Exception:
+        return lig_maclari
+
+    for ev in events:
+        comp = ev["competitions"][0]
+        competitors = comp.get("competitors", [])
+        if len(competitors) < 2:
+            continue
+
+        ev_sahibi = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
+        deplasman = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
+
+        status_type = comp["status"]["type"]
+        durum_api = status_type["state"]
+        dt_utc = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+        dt_tr = dt_utc.astimezone(TR_TZ)
+
+        if durum_api == "pre":
+            saat_bilgisi, skor, durum = dt_tr.strftime("%H:%M"), "vs", "pre"
+        elif durum_api == "post":
+            saat_bilgisi, skor, durum = "MS", f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}", "post"
+        else:
+            if status_type.get("name") == "STATUS_HALFTIME" or (status_type.get("shortDetail") or "").upper() == "HT":
+                saat_bilgisi = "İY"
+            else:
+                saat_bilgisi = comp["status"].get("displayClock") or "CANLI"
+            skor, durum = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}", "live"
+
+        venue = comp.get("venue") or {}
+        stadyum_adi = venue.get("fullName") or ""
+        sehir = (venue.get("address") or {}).get("city") or ""
+        stadyum = f"{stadyum_adi}, {sehir}" if stadyum_adi and sehir else stadyum_adi
+
+        lig_maclari.append({
+            "id": ev["id"],
+            "lig": lig_adi,
+            "slug": slug,
+            "saat": saat_bilgisi,
+            "durum": durum,
+            "ev": ev_sahibi["team"]["displayName"],
+            "ev_logo": ev_sahibi["team"].get("logo", ""),
+            "deplasman": deplasman["team"]["displayName"],
+            "dep_logo": deplasman["team"].get("logo", ""),
+            "skor": skor,
+            "stadyum": stadyum,
+        })
+    return lig_maclari
+
+
+@st.cache_data(ttl=120)
+def gunun_maclarini_getir(tarih_str):
+    maclar = []
+    with ThreadPoolExecutor(max_workers=len(LIGLER)) as executor:
+        futures = [executor.submit(_tek_lig_maclarini_getir, ad, sl, tarih_str) for ad, sl in LIGLER.items()]
+        for future in futures:
+            try:
+                maclar.extend(future.result())
+            except Exception:
+                continue
+    return maclar, None
+
+
+@st.cache_data(ttl=120)
+def mac_detaylarini_getir(slug, event_id):
+    try:
+        r = requests.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/summary", params={"event": event_id}, timeout=15)
+        veri = r.json()
+        return veri.get("keyEvents", []), veri.get("boxscore", {}).get("teams", []), veri.get("rosters", [])
+    except Exception:
+        return [], [], []
+
+
+def _lig_puan_durumu_ham(slug):
+    try:
+        r = requests.get(f"{ESPN_BASE}/v2/sports/soccer/{slug}/standings", timeout=15)
+        entries = r.json()["children"][0]["standings"]["entries"]
+        sonuc = []
+        for i, e in enumerate(entries, start=1):
+            team = e.get("team", {})
+            logos = team.get("logos", [])
+            stats = {s["name"]: s.get("value") for s in e.get("stats", [])}
+            sonuc.append({
+                "rank": int(stats.get("rank") or i),
+                "team": {"name": team.get("displayName", ""), "logo": logos[0]["href"] if logos else ""},
+                "all": {
+                    "played": int(stats.get("gamesPlayed") or 0),
+                    "win": int(stats.get("wins") or 0),
+                    "draw": int(stats.get("ties") or 0),
+                    "lose": int(stats.get("losses") or 0),
+                },
+                "goalsDiff": int(stats.get("pointDifferential") or 0),
+                "points": int(stats.get("points") or 0),
+            })
+        sonuc.sort(key=lambda x: x["rank"])
+        return sonuc, None
+    except Exception as ex:
+        return None, f"Puan durumu alınamadı: {ex}"
+
+
+@st.cache_data(ttl=3600)
+def lig_puan_durumu_getir(slug):
+    return _lig_puan_durumu_ham(slug)
+
+
+@st.cache_data(ttl=3600)
+def coklu_siralama_haritasi_getir(lig_adlari_tuple):
+    siralama_map = {}
+    if not lig_adlari_tuple:
+        return siralama_map
+    with ThreadPoolExecutor(max_workers=len(lig_adlari_tuple)) as executor:
+        future_map = {executor.submit(_lig_puan_durumu_ham, LIGLER[ad]): ad for ad in lig_adlari_tuple}
+        for future, lig_adi in future_map.items():
+            try:
+                p_liste, _ = future.result()
+                if p_liste:
+                    siralama_map[lig_adi] = {s["team"]["name"]: s["rank"] for s in p_liste}
+            except Exception:
+                continue
+    return siralama_map
+
+
+def canli_puan_durumu_hesapla(slug):
+    puan_listesi, hata = lig_puan_durumu_getir(slug)
+    if hata or not puan_listesi:
+        return None, hata
+
+    tablo = copy.deepcopy(puan_listesi)
+    takim_map = {s["team"]["name"]: s for s in tablo}
+    for s in tablo:
+        s["eski_sira"] = s["rank"]
+        s["canli"] = False
+
+    bugun_maclar, _ = gunun_maclarini_getir(date.today().strftime("%Y%m%d"))
+    canli_var = False
+    for m in (bugun_maclar or []):
+        if m["slug"] != slug or m.get("durum") != "live":
+            continue
+        try:
+            g1, g2 = [int(x.strip()) for x in m["skor"].split("-")]
+        except Exception:
+            continue
+
+        ev_row, dep_row = takim_map.get(m["ev"]), takim_map.get(m["deplasman"])
+        if ev_row and dep_row:
+            canli_var = True
+            ev_row["canli"] = dep_row["canli"] = True
+            ev_row["all"]["played"] += 1
+            dep_row["all"]["played"] += 1
+            ev_row["goalsDiff"] += (g1 - g2)
+            dep_row["goalsDiff"] += (g2 - g1)
+            if g1 > g2:
+                ev_row["points"] += 3
+            elif g2 > g1:
+                dep_row["points"] += 3
+            else:
+                ev_row["points"] += 1
+                dep_row["points"] += 1
+
+    if canli_var:
+        tablo.sort(key=lambda x: (-x["points"], -x["goalsDiff"], x["eski_sira"]))
+        for idx, s in enumerate(tablo, start=1):
+            s["rank"] = idx
+    return tablo, None
+
+
+@st.cache_data(ttl=3600)
+def eleme_turlarini_getir(slug, sezon):
+    bahar_yili = sezon + 1
+    tarih_araligi = f"{bahar_yili}0201-{bahar_yili}0605"
+    try:
+        r = requests.get(
+            f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/scoreboard",
+            params={"dates": tarih_araligi, "limit": 200},
+            timeout=15,
+        )
+        events = r.json().get("events", [])
+        turlar = {}
+        tur_map = {
+            "knockout-phase-play-offs": "Play-off Turu",
+            "round-of-16": "Son 16 Turu",
+            "quarterfinals": "Çeyrek Final",
+            "semifinals": "Yarı Final",
+            "final": "🏆 Final",
+        }
+        for ev in events:
+            comp = ev["competitions"][0]
+            tur_adi = ev.get("season", {}).get("slug", "")
+            notes = comp.get("notes", [])
+            if notes and notes[0].get("headline"):
+                tur_adi = notes[0]["headline"]
+            elif not tur_adi:
+                tur_adi = "Eleme Turu"
+            tur_baslik = tur_map.get(tur_adi.lower(), tur_adi)
+
+            competitors = comp.get("competitors", [])
+            if len(competitors) < 2:
+                continue
+            ev_sahibi = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
+            deplasman = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
+
+            status_type = comp["status"]["type"]
+            durum_api = status_type["state"]
+            dt_utc = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc)
+            dt_tr = dt_utc.astimezone(TR_TZ)
+
+            if durum_api == "pre":
+                skor, zaman, durum = "vs", dt_tr.strftime("%d.%m %H:%M"), "pre"
+            elif durum_api == "post":
+                skor, zaman, durum = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}", f"MS ({dt_tr.strftime('%d.%m')})", "post"
+            else:
+                skor, durum = f"{ev_sahibi.get('score', '0')} - {deplasman.get('score', '0')}", "live"
+                zaman = "İY" if status_type.get("name") == "STATUS_HALFTIME" else (comp["status"].get("displayClock") or "CANLI")
+
+            turlar.setdefault(tur_baslik, []).append({
+                "ev": ev_sahibi["team"]["displayName"],
+                "ev_logo": ev_sahibi["team"].get("logo", ""),
+                "deplasman": deplasman["team"]["displayName"],
+                "dep_logo": deplasman["team"].get("logo", ""),
+                "skor": skor,
+                "zaman": zaman,
+                "durum": durum,
+            })
+        return turlar, None
+    except Exception as ex:
+        return {}, f"Eleme turları alınamadı: {ex}"
