@@ -1,5 +1,4 @@
 from datetime import datetime, timezone
-from urllib.parse import quote
 import streamlit as st
 from config import TR_TZ, favorileri_kaydet
 from api.espn import (
@@ -94,47 +93,52 @@ def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
     vurgulu = set(vurgulu_takimlar or [])
     key_onek = "v" if vurgulu_takimlar else "n"
 
-    # Tablo başlığı
-    with st.container(key=f"puan_baslik_{slug}_{key_onek}"):
-        h1, h2, h3, h4, h5, h6 = st.columns([1, 1, 5, 1, 1, 1], vertical_alignment="center")
-        h1.markdown("<div class='pt-baslik orta'>#</div>", unsafe_allow_html=True)
-        h2.markdown("", unsafe_allow_html=True)
-        h3.markdown("<div class='pt-baslik sol'>Takım</div>", unsafe_allow_html=True)
-        h4.markdown("<div class='pt-baslik orta'>O</div>", unsafe_allow_html=True)
-        h5.markdown("<div class='pt-baslik orta'>Av</div>", unsafe_allow_html=True)
-        h6.markdown("<div class='pt-baslik orta'>P</div>", unsafe_allow_html=True)
+    with st.container(key=f"puan_kapsayici_{slug}_{key_onek}"):
+        with st.container(key=f"puan_baslik_{slug}_{key_onek}"):
+            h1, h2, h3, h4, h5, h6 = st.columns([1, 1, 5, 1, 1, 1], vertical_alignment="center")
+            h1.markdown("<div class='pt-baslik orta'>#</div>", unsafe_allow_html=True)
+            h2.markdown("", unsafe_allow_html=True)
+            h3.markdown("<div class='pt-baslik sol'>Takım</div>", unsafe_allow_html=True)
+            h4.markdown("<div class='pt-baslik orta'>O</div>", unsafe_allow_html=True)
+            h5.markdown("<div class='pt-baslik orta'>Av</div>", unsafe_allow_html=True)
+            h6.markdown("<div class='pt-baslik orta'>P</div>", unsafe_allow_html=True)
 
-    for s in puan_listesi:
-        sira = s["rank"]
-        takim_adi = s["team"]["name"]
-        takim_id = s["team"].get("id", "")
-        logo = s["team"].get("logo", "")
-        yildiz = "⭐ " if takim_adi in favoriler_list else ""
-        av = s["goalsDiff"]
-        av_str = f"+{av}" if av > 0 else str(av)
-        eski = s.get("eski_sira", sira)
-        ok = " 🔼" if sira < eski else (" 🔽" if sira > eski else "")
-        canli_nokta = "<span class='live-dot'></span>" if s.get("canli") else ""
-        logo_h = f"<img src='{logo}' width='18' height='18' style='object-fit:contain; display:block; margin:auto;'>" if logo else ""
+        for s in puan_listesi:
+            sira = s["rank"]
+            takim_adi = s["team"]["name"]
+            takim_id = s["team"].get("id", "")
+            logo = s["team"].get("logo", "")
+            yildiz = "⭐ " if takim_adi in favoriler_list else ""
+            av = s["goalsDiff"]
+            av_str = f"+{av}" if av > 0 else str(av)
+            eski = s.get("eski_sira", sira)
+            ok = " 🔼" if sira < eski else (" 🔽" if sira > eski else "")
+            canli_nokta = "<span class='live-dot'></span>" if s.get("canli") else ""
+            logo_h = f"<img src='{logo}' width='18' height='18' style='object-fit:contain; display:block; margin:auto;'>" if logo else ""
 
-        with st.container(key=f"puan_satir_{slug}_{key_onek}_{sira}"):
-            c1, c2, c3, c4, c5, c6 = st.columns([1, 1, 5, 1, 1, 1], vertical_alignment="center")
-            c1.markdown(f"<div class='pt-hucre orta'><b>{sira}</b>{ok}</div>", unsafe_allow_html=True)
-            c2.markdown(f"{canli_nokta}{logo_h}", unsafe_allow_html=True)
-            with c3:
-                if takim_id:
-                    if st.button(f"{yildiz}{takim_adi}", key=f"pt_btn_{slug}_{key_onek}_{sira}_{takim_id}", type="tertiary"):
-                        st.session_state["secilen_takim"] = {
-                            "id": takim_id,
-                            "ad": takim_adi,
-                            "logo": logo,
-                        }
-                        st.rerun()
-                else:
-                    st.markdown(f"<div class='pt-hucre sol'>{yildiz}{takim_adi}</div>", unsafe_allow_html=True)
-            c4.markdown(f"<div class='pt-hucre orta'>{s['all']['played']}</div>", unsafe_allow_html=True)
-            c5.markdown(f"<div class='pt-hucre orta'>{av_str}</div>", unsafe_allow_html=True)
-            c6.markdown(f"<div class='pt-hucre orta'><b>{s['points']}</b></div>", unsafe_allow_html=True)
+            renk_sinif = ""
+            if avrupa_kupasi:
+                renk_sinif = "_yesil" if sira <= 8 else ("_mavi" if sira <= 24 else "_kirmizi")
+            vurgu_sinif = "_vurgu" if takim_adi in vurgulu else ""
+
+            with st.container(key=f"puan_satir_{slug}_{key_onek}_{sira}{renk_sinif}{vurgu_sinif}"):
+                c1, c2, c3, c4, c5, c6 = st.columns([1, 1, 5, 1, 1, 1], vertical_alignment="center")
+                c1.markdown(f"<div class='pt-hucre orta'><b>{sira}</b>{ok}</div>", unsafe_allow_html=True)
+                c2.markdown(f"{canli_nokta}{logo_h}", unsafe_allow_html=True)
+                with c3:
+                    if takim_id:
+                        if st.button(f"{yildiz}{takim_adi}", key=f"pt_btn_{slug}_{key_onek}_{sira}_{takim_id}", type="tertiary"):
+                            st.session_state["secilen_takim"] = {
+                                "id": takim_id,
+                                "ad": takim_adi,
+                                "logo": logo,
+                            }
+                            st.rerun()
+                    else:
+                        st.markdown(f"<div class='pt-hucre sol'>{yildiz}{takim_adi}</div>", unsafe_allow_html=True)
+                c4.markdown(f"<div class='pt-hucre orta'>{s['all']['played']}</div>", unsafe_allow_html=True)
+                c5.markdown(f"<div class='pt-hucre orta'>{av_str}</div>", unsafe_allow_html=True)
+                c6.markdown(f"<div class='pt-hucre orta'><b>{s['points']}</b></div>", unsafe_allow_html=True)
 
 
 def krallik_tablosu_ciz(liste, baslik_ikon="⚽"):
