@@ -2,7 +2,6 @@ import base64
 import os
 from datetime import date, datetime, timedelta
 import streamlit as st
-from streamlit_cookies_controller import CookieController
 from config import LIGLER, favorileri_kaydet, favorileri_yukle
 from api.espn import (
     coklu_siralama_haritasi_getir,
@@ -16,39 +15,34 @@ from ui.futbol import mac_karti_ciz, mac_satiri_html, puan_tablosu_ciz, takim_pr
 
 st.set_page_config(page_title="Saha & Pist", page_icon="⚡", layout="centered")
 
-# --- TARAYICI ÇEREZ KONTROLCÜSÜ ---
-st.session_state["_cookie_ctrl"] = CookieController()
-
-# Bekleyen favori değişikliği varsa sayfa yenilenmeden çereze yaz
-if st.session_state.pop("_fav_kaydet", False):
-    favorileri_kaydet(st.session_state["favoriler"])
-
 # --- CSS YÜKLE ---
 if os.path.exists("style.css"):
     with open("style.css", "r", encoding="utf-8") as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
-# --- STATE BAŞLATMA & ÇEREZDEN FAVORİ OKUMA ---
-cerez_fav = favorileri_yukle()
-if "favoriler" not in st.session_state:
-    st.session_state["favoriler"] = cerez_fav
-elif not st.session_state["favoriler"]["futbol"] and not st.session_state["favoriler"]["f1"]:
-    if cerez_fav["futbol"] or cerez_fav["f1"]:
-        st.session_state["favoriler"] = cerez_fav
+# --- URL'DEN PROFİL VE TARİH OKU ---
+if "profil_adi" not in st.session_state:
+    st.session_state["profil_adi"] = st.query_params.get("u", "").strip().lower()
 
-st.session_state.setdefault("secilen_tarih", date.today())
-st.session_state.setdefault("arama_acik", False)
-st.session_state.setdefault("secilen_takim", None)
-
-# --- URL PARAMETRELERİ ---
 if "t" in st.query_params:
     st.session_state["acilis_gosterildi"] = True
     try:
         st.session_state["secilen_tarih"] = datetime.strptime(st.query_params["t"], "%Y-%m-%d").date()
     except Exception:
         pass
-    st.query_params.clear()
+    del st.query_params["t"]
     st.rerun()
+
+# --- STATE BAŞLATMA & GITHUB'A KAYDETME ---
+if "favoriler" not in st.session_state:
+    st.session_state["favoriler"] = favorileri_yukle(st.session_state["profil_adi"])
+
+if st.session_state.pop("_fav_kaydet", False):
+    favorileri_kaydet(st.session_state["favoriler"], st.session_state["profil_adi"])
+
+st.session_state.setdefault("secilen_tarih", date.today())
+st.session_state.setdefault("arama_acik", False)
+st.session_state.setdefault("secilen_takim", None)
 
 # --- AÇILIŞ EKRANI ---
 if "acilis_gosterildi" not in st.session_state:
@@ -125,6 +119,34 @@ def canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler_futbol, tarih_iso
 favoriler = st.session_state["favoriler"]
 AYLAR_TR = ["", "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
 
+# --- YAN MENÜ: KİŞİSEL PROFİL & FİLTRELER ---
+with st.sidebar:
+    st.header("👤 Profil")
+    girilen_profil = st.text_input(
+        "Favori profilin",
+        value=st.session_state["profil_adi"],
+        placeholder="Örn: suat (kalıcı kayıt için)",
+        help="Kendi profil adını yazarsan favorilerin sadece sana özel kaydedilir.",
+    ).strip().lower()
+
+    if girilen_profil != st.session_state["profil_adi"]:
+        st.session_state["profil_adi"] = girilen_profil
+        if girilen_profil:
+            st.query_params["u"] = girilen_profil
+        elif "u" in st.query_params:
+            del st.query_params["u"]
+        st.session_state["favoriler"] = favorileri_yukle(girilen_profil)
+        st.rerun()
+
+    if st.session_state["profil_adi"]:
+        st.caption(f"✅ Aktif profil: **{st.session_state['profil_adi']}** (Kalıcı)")
+    else:
+        st.caption("ℹ️ Misafir modu (Kalıcı kayıt için profil adı yaz)")
+
+    st.divider()
+    st.header("Filtreler")
+    secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
+
 # --- ÜST BAŞLIK & SAĞ ÜST BÜYÜTEÇ ---
 with st.container(key="ust_bar"):
     baslik_col, ara_col = st.columns([5, 1], vertical_alignment="center")
@@ -177,10 +199,6 @@ if yeni_tarih and yeni_tarih != secilen_tarih:
 tarih_iso = secilen_tarih.strftime("%Y-%m-%d")
 sezon = secilen_tarih.year if secilen_tarih.month >= 7 else secilen_tarih.year - 1
 
-with st.sidebar:
-    st.header("Filtreler")
-    secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
-
 # --- SPOR SEÇİMİ ---
 ana_mod = st.segmented_control(
     "Spor",
@@ -202,6 +220,7 @@ if ana_mod == "⚽ Futbol":
             if yeni_futbol_fav != favoriler["futbol"]:
                 favoriler["futbol"] = yeni_futbol_fav
                 favorileri_kaydet(favoriler)
+                st.rerun()
 
         canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler["futbol"], tarih_iso)
 
