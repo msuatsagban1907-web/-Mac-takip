@@ -160,12 +160,28 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
         form_html = "<span style='font-size:12px; opacity:0.65;'>Son 5 maç verisi bulunamadı</span>"
     logo_img = f"<img src='{logo_url}' width='82' height='82' style='object-fit:contain; margin-bottom:8px;'>" if logo_url else ""
 
-    st.markdown(
-        f"<div style='text-align:center; padding:14px 10px; background:rgba(20,26,40,0.75); border:1px solid rgba(255,255,255,0.1); border-radius:14px; margin-bottom:12px;'>"
-        f"{logo_img}<h2 style='margin:4px 0 10px 0; font-size:22px;'>{takim_adi}</h2>"
-        f"<div style='font-size:11px; opacity:0.7; margin-bottom:6px;'>Son 5 Maç Formu</div><div>{form_html}</div></div>",
-        unsafe_allow_html=True,
-    )
+    takim_fav = takim_adi in favoriler_list
+    with st.container(border=True):
+        with st.container(key="profil_ust"):
+            c_bos, c_logo, c_fav = st.columns([1, 4, 1], vertical_alignment="center")
+            with c_logo:
+                st.markdown(f"<div style='text-align:center;'>{logo_img}</div>", unsafe_allow_html=True)
+            with c_fav:
+                if st.button(
+                    "⭐" if takim_fav else "☆",
+                    key=f"profil_fav_{takim_secim['id']}",
+                    use_container_width=True,
+                    help="Favorilere ekle/çıkar",
+                ):
+                    _favori_degistir(takim_adi)
+                    st.rerun()
+
+        st.markdown(
+            f"<div style='text-align:center; padding-bottom:4px;'>"
+            f"<h2 style='margin:4px 0 10px 0; font-size:22px;'>{takim_adi}</h2>"
+            f"<div style='font-size:11px; opacity:0.7; margin-bottom:6px;'>Son 5 Maç Formu</div><div>{form_html}</div></div>",
+            unsafe_allow_html=True,
+        )
 
     tab_fikstur, tab_kadro = st.tabs(["📅 Fikstür", "👥 Kadro"])
     with tab_fikstur:
