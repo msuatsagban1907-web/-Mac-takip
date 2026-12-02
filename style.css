@@ -242,3 +242,14 @@ header[data-testid="stHeader"] {
     width: auto !important;
     min-width: 0 !important;
 }
+
+/* Tıklanabilir takım linkleri */
+.takim-link {
+    color: #ffffff !important;
+    text-decoration: none !important;
+    display: inline-flex;
+    align-items: center;
+}
+.takim-link:hover, .takim-link:active {
+    color: #60a5fa !important;
+}
