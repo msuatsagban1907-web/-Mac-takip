@@ -91,50 +91,50 @@ def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
     if avrupa_kupasi:
         st.caption("🟢 İlk 8: Son 16  |  🔵 9–24: Play-off  |  🔴 25–36: Elendi")
 
-    satirlar = []
+    vurgulu = set(vurgulu_takimlar or [])
+    key_onek = "v" if vurgulu_takimlar else "n"
+
+    # Tablo başlığı
+    with st.container(key=f"puan_baslik_{slug}_{key_onek}"):
+        h1, h2, h3, h4, h5, h6 = st.columns([1, 1, 5, 1, 1, 1], vertical_alignment="center")
+        h1.markdown("<div class='pt-baslik orta'>#</div>", unsafe_allow_html=True)
+        h2.markdown("", unsafe_allow_html=True)
+        h3.markdown("<div class='pt-baslik sol'>Takım</div>", unsafe_allow_html=True)
+        h4.markdown("<div class='pt-baslik orta'>O</div>", unsafe_allow_html=True)
+        h5.markdown("<div class='pt-baslik orta'>Av</div>", unsafe_allow_html=True)
+        h6.markdown("<div class='pt-baslik orta'>P</div>", unsafe_allow_html=True)
+
     for s in puan_listesi:
         sira = s["rank"]
         takim_adi = s["team"]["name"]
+        takim_id = s["team"].get("id", "")
+        logo = s["team"].get("logo", "")
         yildiz = "⭐ " if takim_adi in favoriler_list else ""
+        av = s["goalsDiff"]
+        av_str = f"+{av}" if av > 0 else str(av)
         eski = s.get("eski_sira", sira)
         ok = " 🔼" if sira < eski else (" 🔽" if sira > eski else "")
-        av = s["goalsDiff"]
-        satirlar.append({
-            "#": f"{sira}{ok}",
-            "Logo": s["team"].get("logo", ""),
-            "Takım": f"{yildiz}{takim_adi}",
-            "O": s["all"]["played"],
-            "Av": f"+{av}" if av > 0 else str(av),
-            "P": s["points"],
-        })
+        canli_nokta = "<span class='live-dot'></span>" if s.get("canli") else ""
+        logo_h = f"<img src='{logo}' width='18' height='18' style='object-fit:contain; display:block; margin:auto;'>" if logo else ""
 
-    secim = st.dataframe(
-        satirlar,
-        use_container_width=True,
-        hide_index=True,
-        on_select="rerun",
-        selection_mode="single-row",
-        key=f"puan_df_{slug}_{'v' if vurgulu_takimlar else 'n'}",
-        column_config={
-            "#": st.column_config.TextColumn("#", width="small"),
-            "Logo": st.column_config.ImageColumn("", width="small"),
-            "Takım": st.column_config.TextColumn("Takım", width="medium"),
-            "O": st.column_config.NumberColumn("O", width="small"),
-            "Av": st.column_config.TextColumn("Av", width="small"),
-            "P": st.column_config.NumberColumn("P", width="small"),
-        },
-    )
-
-    secili_satirlar = secim.selection.rows if secim and secim.selection else []
-    if secili_satirlar:
-        secilen = puan_listesi[secili_satirlar[0]]["team"]
-        if secilen.get("id"):
-            st.session_state["secilen_takim"] = {
-                "id": secilen["id"],
-                "ad": secilen["name"],
-                "logo": secilen.get("logo", ""),
-            }
-            st.rerun()
+        with st.container(key=f"puan_satir_{slug}_{key_onek}_{sira}"):
+            c1, c2, c3, c4, c5, c6 = st.columns([1, 1, 5, 1, 1, 1], vertical_alignment="center")
+            c1.markdown(f"<div class='pt-hucre orta'><b>{sira}</b>{ok}</div>", unsafe_allow_html=True)
+            c2.markdown(f"{canli_nokta}{logo_h}", unsafe_allow_html=True)
+            with c3:
+                if takim_id:
+                    if st.button(f"{yildiz}{takim_adi}", key=f"pt_btn_{slug}_{key_onek}_{sira}_{takim_id}", type="tertiary"):
+                        st.session_state["secilen_takim"] = {
+                            "id": takim_id,
+                            "ad": takim_adi,
+                            "logo": logo,
+                        }
+                        st.rerun()
+                else:
+                    st.markdown(f"<div class='pt-hucre sol'>{yildiz}{takim_adi}</div>", unsafe_allow_html=True)
+            c4.markdown(f"<div class='pt-hucre orta'>{s['all']['played']}</div>", unsafe_allow_html=True)
+            c5.markdown(f"<div class='pt-hucre orta'>{av_str}</div>", unsafe_allow_html=True)
+            c6.markdown(f"<div class='pt-hucre orta'><b>{s['points']}</b></div>", unsafe_allow_html=True)
 
 
 def krallik_tablosu_ciz(liste, baslik_ikon="⚽"):
