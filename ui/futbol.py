@@ -39,31 +39,31 @@ def kadro_tablosu_ciz(kadro):
                 for st_item in cat.get("stats", [])
             }
             satirlar += (
-                f"<tr style='border-bottom:1px solid rgba(255,255,255,0.08);'>"
-                f"<td style='padding:6px 3px; text-align:left;'>{no_ek}{ad}</td>"
-                f"<td style='padding:6px 2px; text-align:center; width:28px;'>{int(stat_map.get('appearances') or 0)}</td>"
-                f"<td style='padding:6px 2px; text-align:center; width:28px;'><b>{int(stat_map.get('totalGoals') or 0)}</b></td>"
-                f"<td style='padding:6px 2px; text-align:center; width:28px;'>{int(stat_map.get('goalAssists') or 0)}</td>"
-                f"<td style='padding:6px 2px; text-align:center; width:26px; color:#facc15;'>{int(stat_map.get('yellowCards') or 0)}</td>"
-                f"<td style='padding:6px 2px; text-align:center; width:26px; color:#ff4b4b;'>{int(stat_map.get('redCards') or 0)}</td>"
+                f"<tr>"
+                f"<td class='sol'>{no_ek}{ad}</td>"
+                f"<td class='orta' style='width:28px;'>{int(stat_map.get('appearances') or 0)}</td>"
+                f"<td class='orta' style='width:28px;'><b>{int(stat_map.get('totalGoals') or 0)}</b></td>"
+                f"<td class='orta' style='width:28px;'>{int(stat_map.get('goalAssists') or 0)}</td>"
+                f"<td class='orta' style='width:26px; color:#facc15;'>{int(stat_map.get('yellowCards') or 0)}</td>"
+                f"<td class='orta' style='width:26px; color:#ff4b4b;'>{int(stat_map.get('redCards') or 0)}</td>"
                 f"</tr>"
             )
         st.markdown(
-            f"<table style='width:100%; border-collapse:collapse; font-size:12px; margin-bottom:12px;'>"
-            f"<thead><tr style='border-bottom:2px solid rgba(255,255,255,0.16); font-size:11px; opacity:0.85;'>"
-            f"<th style='padding:5px 3px; text-align:left;'>Oyuncu</th><th style='padding:5px 2px; text-align:center;'>M</th>"
-            f"<th style='padding:5px 2px; text-align:center;'>⚽</th><th style='padding:5px 2px; text-align:center;'>🎯</th>"
-            f"<th style='padding:5px 2px; text-align:center;'>🟨</th><th style='padding:5px 2px; text-align:center;'>🟥</th>"
+            f"<table class='veri-tablo' style='font-size:12px; margin-bottom:12px;'>"
+            f"<thead><tr>"
+            f"<th class='sol'>Oyuncu</th><th class='orta'>M</th>"
+            f"<th class='orta'>⚽</th><th class='orta'>🎯</th>"
+            f"<th class='orta'>🟨</th><th class='orta'>🟥</th>"
             f"</tr></thead><tbody>{satirlar}</tbody></table>",
             unsafe_allow_html=True,
         )
 
 
-def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum="pre", ev_sira=None, dep_sira=None, tarih_iso=None):
+def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum="pre", ev_sira=None, dep_sira=None):
     ev_yildiz = "⭐ " if ev in favoriler else ""
     dep_yildiz = " ⭐" if dep in favoriler else ""
-    ev_sira_h = f"<span style='font-size:10px; color:#9ca3af; font-weight:500; margin-right:3px;'>({ev_sira}.)</span>" if ev_sira else ""
-    dep_sira_h = f"<span style='font-size:10px; color:#9ca3af; font-weight:500; margin-left:3px;'>({dep_sira}.)</span>" if dep_sira else ""
+    ev_sira_h = f"<span class='sira-etiket' style='margin-right:3px;'>({ev_sira}.)</span>" if ev_sira else ""
+    dep_sira_h = f"<span class='sira-etiket' style='margin-left:3px;'>({dep_sira}.)</span>" if dep_sira else ""
     ev_img = f"<img src='{ev_logo}' width='19' height='19' style='object-fit:contain;'>" if ev_logo else ""
     dep_img = f"<img src='{dep_logo}' width='19' height='19' style='object-fit:contain;'>" if dep_logo else ""
 
@@ -75,13 +75,13 @@ def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum
         serit, skor_r, rozet = "#3498db", "#d1d5db", f"<span class='durum-rozet rozet-pre'>{alt_yazi}</span>"
 
     return (
-        f"<div style='display:flex; align-items:center; justify-content:space-between; padding:1px 2px 1px 6px; border-left:3px solid {serit}; border-radius:4px;'>"
-        f"<div style='flex:1; display:flex; align-items:center; justify-content:flex-end; gap:4px; text-align:right; min-width:0;'>"
-        f"<span style='font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;'>{ev_yildiz}{ev_sira_h}{ev}</span>{ev_img}</div>"
-        f"<div style='min-width:58px; text-align:center; padding:0 3px;'>"
-        f"<div style='font-weight:700; font-size:13.5px; color:{skor_r}; line-height:1.1;'>{skor}</div><div>{rozet}</div></div>"
-        f"<div style='flex:1; display:flex; align-items:center; justify-content:flex-start; gap:4px; text-align:left; min-width:0;'>"
-        f"{dep_img}<span style='font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;'>{dep}{dep_sira_h}{dep_yildiz}</span></div></div>"
+        f"<div class='mac-satir' style='border-left:3px solid {serit};'>"
+        f"<div class='mac-takim mac-ev'>"
+        f"<span class='mac-ad'>{ev_yildiz}{ev_sira_h}{ev}</span>{ev_img}</div>"
+        f"<div class='mac-orta'>"
+        f"<div class='mac-skor' style='color:{skor_r};'>{skor}</div><div>{rozet}</div></div>"
+        f"<div class='mac-takim mac-dep'>"
+        f"{dep_img}<span class='mac-ad'>{dep}{dep_sira_h}{dep_yildiz}</span></div></div>"
     )
 
 
@@ -106,21 +106,56 @@ def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
         arka_plan = "background: rgba(52, 152, 219, 0.22);" if takim_adi in vurgulu else ""
 
         satirlar += (
-            f"<tr style='border-bottom: 1px solid rgba(255,255,255,0.08); {renk_stil} {arka_plan}'>"
-            f"<td style='padding:6px 3px; text-align:center; width:34px;'><b>{sira}</b>{ok}</td>"
-            f"<td style='padding:6px 3px; text-align:left;'>{canli_nokta}{logo_html}{yildiz}{takim_adi}</td>"
-            f"<td style='padding:6px 3px; text-align:center; width:28px;'>{s['all']['played']}</td>"
-            f"<td style='padding:6px 3px; text-align:center; width:34px;'>{av_str}</td>"
-            f"<td style='padding:6px 3px; text-align:center; width:32px;'><b>{s['points']}</b></td></tr>"
+            f"<tr style='{renk_stil} {arka_plan}'>"
+            f"<td class='orta' style='width:34px;'><b>{sira}</b>{ok}</td>"
+            f"<td class='sol'>{canli_nokta}{logo_html}{yildiz}{takim_adi}</td>"
+            f"<td class='orta' style='width:28px;'>{s['all']['played']}</td>"
+            f"<td class='orta' style='width:34px;'>{av_str}</td>"
+            f"<td class='orta' style='width:32px;'><b>{s['points']}</b></td></tr>"
         )
     st.markdown(
-        f"<table style='width:100%; border-collapse:collapse; font-size:13px;'><thead>"
-        f"<tr style='border-bottom: 2px solid rgba(255,255,255,0.16); font-size:11px; opacity:0.8;'>"
-        f"<th style='padding:5px 3px; text-align:center;'>#</th><th style='padding:5px 3px; text-align:left;'>Takım</th>"
-        f"<th style='padding:5px 3px; text-align:center;'>O</th><th style='padding:5px 3px; text-align:center;'>Av</th>"
-        f"<th style='padding:5px 3px; text-align:center;'>P</th></tr></thead><tbody>{satirlar}</tbody></table>",
+        f"<table class='veri-tablo'><thead><tr>"
+        f"<th class='orta'>#</th><th class='sol'>Takım</th>"
+        f"<th class='orta'>O</th><th class='orta'>Av</th>"
+        f"<th class='orta'>P</th></tr></thead><tbody>{satirlar}</tbody></table>",
         unsafe_allow_html=True,
     )
+
+
+def _fikstur_karti_ciz(ev, favoriler_list):
+    comp = ev.get("competitions", [{}])[0]
+    competitors = comp.get("competitors", [])
+    if len(competitors) < 2:
+        return
+    ev_s = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
+    dep_s = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
+    ev_l = (ev_s.get("team", {}).get("logos") or [{}])[0].get("href", "") or ev_s.get("team", {}).get("logo", "")
+    dep_l = (dep_s.get("team", {}).get("logos") or [{}])[0].get("href", "") or dep_s.get("team", {}).get("logo", "")
+    status_type = comp.get("status", {}).get("type", {})
+    durum_api = status_type.get("state", "pre")
+    dt_tr = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc).astimezone(TR_TZ)
+
+    def _skor(c):
+        sc = c.get("score")
+        return sc.get("displayValue", "0") if isinstance(sc, dict) else (str(sc) if sc is not None else "0")
+
+    if durum_api == "pre":
+        skor, alt_yazi, durum = "vs", dt_tr.strftime("%d.%m.%Y %H:%M"), "pre"
+    elif durum_api == "post":
+        skor, alt_yazi, durum = f"{_skor(ev_s)} - {_skor(dep_s)}", f"MS ({dt_tr.strftime('%d.%m')})", "post"
+    else:
+        skor, durum = f"{_skor(ev_s)} - {_skor(dep_s)}", "live"
+        alt_yazi = "İY" if status_type.get("name") == "STATUS_HALFTIME" else (comp["status"].get("displayClock") or "CANLI")
+
+    with st.container(border=True):
+        st.markdown(
+            mac_satiri_html(
+                ev_s.get("team", {}).get("displayName", ""), ev_l,
+                dep_s.get("team", {}).get("displayName", ""), dep_l,
+                skor, alt_yazi, favoriler_list, durum=durum,
+            ),
+            unsafe_allow_html=True,
+        )
 
 
 def takim_profilini_ciz(takim_secim, favoriler_list):
@@ -188,33 +223,32 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
         if not fikstur:
             st.info("Bu takım için fikstür bilgisi bulunamadı.")
         else:
-            for ev in sorted(fikstur, key=lambda x: x.get("date", "")):
-                comp = ev.get("competitions", [{}])[0]
-                competitors = comp.get("competitors", [])
-                if len(competitors) < 2:
-                    continue
-                ev_s = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
-                dep_s = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
-                ev_l = (ev_s.get("team", {}).get("logos") or [{}])[0].get("href", "") or ev_s.get("team", {}).get("logo", "")
-                dep_l = (dep_s.get("team", {}).get("logos") or [{}])[0].get("href", "") or dep_s.get("team", {}).get("logo", "")
-                status_type = comp.get("status", {}).get("type", {})
-                durum_api = status_type.get("state", "pre")
-                dt_tr = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc).astimezone(TR_TZ)
+            gelecek_maclar = sorted(
+                [e for e in fikstur if e.get("competitions", [{}])[0].get("status", {}).get("type", {}).get("state") != "post"],
+                key=lambda x: x.get("date", ""),
+            )
+            oynanan_maclar = sorted(
+                [e for e in fikstur if e.get("competitions", [{}])[0].get("status", {}).get("type", {}).get("state") == "post"],
+                key=lambda x: x.get("date", ""),
+                reverse=True,
+            )
 
-                def _skor(c):
-                    sc = c.get("score")
-                    return sc.get("displayValue", "0") if isinstance(sc, dict) else (str(sc) if sc is not None else "0")
+            fikstur_filtre = (
+                st.segmented_control(
+                    "Fikstür Filtre",
+                    options=["⏭️ Gelecek Maçlar", "✅ Oynanan Maçlar"],
+                    default="⏭️ Gelecek Maçlar",
+                    label_visibility="collapsed",
+                )
+                or "⏭️ Gelecek Maçlar"
+            )
 
-                if durum_api == "pre":
-                    skor, alt_yazi, durum = "vs", dt_tr.strftime("%d.%m.%Y %H:%M"), "pre"
-                elif durum_api == "post":
-                    skor, alt_yazi, durum = f"{_skor(ev_s)} - {_skor(dep_s)}", f"MS ({dt_tr.strftime('%d.%m')})", "post"
-                else:
-                    skor, durum = f"{_skor(ev_s)} - {_skor(dep_s)}", "live"
-                    alt_yazi = "İY" if status_type.get("name") == "STATUS_HALFTIME" else (comp["status"].get("displayClock") or "CANLI")
-
-                with st.container(border=True):
-                    st.markdown(mac_satiri_html(ev_s.get("team", {}).get("displayName", ""), ev_l, dep_s.get("team", {}).get("displayName", ""), dep_l, skor, alt_yazi, favoriler_list, durum=durum), unsafe_allow_html=True)
+            secili_liste = gelecek_maclar if fikstur_filtre == "⏭️ Gelecek Maçlar" else oynanan_maclar
+            if not secili_liste:
+                st.info("Bu kategoride maç bulunamadı.")
+            else:
+                for ev in secili_liste:
+                    _fikstur_karti_ciz(ev, favoriler_list)
 
     with tab_kadro:
         k_lig, k_avrupa = st.tabs(["🏆 Lig", "🌍 Avrupa"])
@@ -229,9 +263,32 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
                 kadro_tablosu_ciz(avrupa_kadro)
 
 
+def _sayi_cevir(val):
+    if val is None:
+        return 0.0
+    try:
+        return float(str(val).replace("%", "").strip())
+    except Exception:
+        return 0.0
+
+
 def detaylari_ciz(mac, favoriler_list):
     if mac.get("stadyum"):
         st.caption(f"🏟️ {mac['stadyum']}")
+
+    # Doğrudan takım profiline geçiş butonları
+    if mac.get("ev_id") and mac.get("dep_id"):
+        with st.container(key=f"profil_link_{mac['id']}"):
+            p1, p2 = st.columns(2)
+            with p1:
+                if st.button(f"🏠 {mac['ev']}", key=f"go_ev_{mac['id']}", use_container_width=True):
+                    st.session_state["secilen_takim"] = {"id": mac["ev_id"], "ad": mac["ev"], "logo": mac.get("ev_logo", "")}
+                    st.rerun()
+            with p2:
+                if st.button(f"✈️ {mac['deplasman']}", key=f"go_dep_{mac['id']}", use_container_width=True):
+                    st.session_state["secilen_takim"] = {"id": mac["dep_id"], "ad": mac["deplasman"], "logo": mac.get("dep_logo", "")}
+                    st.rerun()
+
     with st.spinner("Maç detayları yükleniyor..."):
         olaylar, istatistikler, kadrolar = mac_detaylarini_getir(mac["slug"], mac["id"])
 
@@ -292,11 +349,20 @@ def detaylari_ciz(mac, favoriler_list):
                 if v1 is None and v2 is None:
                     continue
                 satir_var = True
+                n1, n2 = _sayi_cevir(v1), _sayi_cevir(v2)
+                toplam = n1 + n2
+                yuzde_ev = round((n1 / toplam) * 100, 1) if toplam > 0 else 50.0
+                yuzde_dep = round(100.0 - yuzde_ev, 1)
                 st.markdown(
-                    f"<div style='display:flex; justify-content:space-between; align-items:center; padding:5px 4px; border-bottom:1px solid rgba(255,255,255,0.08); font-size:12.5px; color:#ffffff;'>"
+                    f"<div class='ist-satir'>"
+                    f"<div class='ist-ust'>"
                     f"<b style='width:25%; text-align:left;'>{f'{v1}{ek}' if v1 is not None else '0'}</b>"
                     f"<span style='width:50%; text-align:center; opacity:0.85;'>{tr_ad}</span>"
-                    f"<b style='width:25%; text-align:right;'>{f'{v2}{ek}' if v2 is not None else '0'}</b></div>",
+                    f"<b style='width:25%; text-align:right;'>{f'{v2}{ek}' if v2 is not None else '0'}</b></div>"
+                    f"<div class='ist-bar-wrap'>"
+                    f"<div class='ist-bar-ev' style='width:{yuzde_ev}%;'></div>"
+                    f"<div class='ist-bar-dep' style='width:{yuzde_dep}%;'></div>"
+                    f"</div></div>",
                     unsafe_allow_html=True,
                 )
             if not satir_var:
@@ -347,14 +413,14 @@ def _favori_degistir(takim_adi):
 
 
 @st.fragment
-def mac_karti_ciz(mac, favoriler, siralama_map=None, tarih_iso=None):
+def mac_karti_ciz(mac, favoriler, siralama_map=None):
     with st.container(border=True):
         lig_sira = (siralama_map or {}).get(mac["lig"], {})
         st.markdown(
             mac_satiri_html(
                 mac["ev"], mac.get("ev_logo", ""), mac["deplasman"], mac.get("dep_logo", ""),
                 mac["skor"], mac["saat"], favoriler, durum=mac.get("durum", "pre"),
-                ev_sira=lig_sira.get(mac["ev"]), dep_sira=lig_sira.get(mac["deplasman"]), tarih_iso=tarih_iso,
+                ev_sira=lig_sira.get(mac["ev"]), dep_sira=lig_sira.get(mac["deplasman"]),
             ),
             unsafe_allow_html=True,
         )
