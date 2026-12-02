@@ -439,35 +439,63 @@ def tum_takimlari_getir():
 
 @st.cache_data(ttl=3600)
 def _lig_kralliklari_ham(slug):
-    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/leaders", timeout=15)
+    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams", params={"limit": 50}, timeout=12)
     r.raise_for_status()
-    veri = r.json()
+    takimlar = r.json()["sports"][0]["leagues"][0]["teams"]
 
-    goller, asistler = [], []
-    kategoriler = veri.get("leaders") or veri.get("categories") or []
+    def _kadro_cek(item):
+        t = item.get("team", {})
+        t_id = str(t.get("id", ""))
+        if not t_id:
+            return []
+        t_ad = t.get("displayName", "")
+        logos = t.get("logos", [])
+        logo = logos[0]["href"] if logos else ""
+        try:
+            rr = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams/{t_id}/roster", timeout=10)
+            rr.raise_for_status()
+            ham = rr.json().get("athletes", [])
+        except Exception:
+            return []
 
-    for kat in kategoriler:
-        kat_ad = (kat.get("name") or kat.get("displayName") or "").lower()
-        hedef = None
-        if "assist" in kat_ad:
-            hedef = asistler
-        elif "goal" in kat_ad:
-            hedef = goller
-        if hedef is None:
-            continue
+        oyuncular = []
+        if ham and isinstance(ham[0], dict) and "items" in ham[0]:
+            for grup in ham:
+                oyuncular.extend(grup.get("items", []))
+        else:
+            oyuncular = ham
 
-        for item in kat.get("leaders", [])[:15]:
-            ath = item.get("athlete") or {}
-            takim = ath.get("team") or item.get("team") or {}
-            logos = takim.get("logos") or []
-            logo = logos[0].get("href", "") if logos else takim.get("logo", "")
-            hedef.append({
-                "oyuncu": ath.get("displayName") or ath.get("shortName") or "-",
-                "takim": takim.get("displayName") or takim.get("shortDisplayName") or "",
-                "takim_id": str(takim.get("id", "")),
-                "logo": logo,
-                "deger": item.get("displayValue") or str(int(item.get("value") or 0)),
-            })
+        sonuc = []
+        for p in oyuncular:
+            stat_map = {
+                st_item.get("name"): st_item.get("value", 0)
+                for cat in (p.get("statistics") or {}).get("splits", {}).get("categories", [])
+                for st_item in cat.get("stats", [])
+            }
+            gol = int(stat_map.get("totalGoals") or 0)
+            asist = int(stat_map.get("goalAssists") or 0)
+            if gol > 0 or asist > 0:
+                sonuc.append({
+                    "oyuncu": p.get("displayName", "-"),
+                    "takim": t_ad,
+                    "takim_id": t_id,
+                    "logo": logo,
+                    "gol": gol,
+                    "asist": asist,
+                })
+        return sonuc
+
+    tum_oyuncular = []
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        for liste in executor.map(_kadro_cek, takimlar):
+            tum_oyuncular.extend(liste)
+
+    goller = sorted([x for x in tum_oyuncular if x["gol"] > 0], key=lambda x: (-x["gol"], -x["asist"]))[:15]
+    asistler = sorted([x for x in tum_oyuncular if x["asist"] > 0], key=lambda x: (-x["asist"], -x["gol"]))[:15]
+    for x in goller:
+        x["deger"] = str(x["gol"])
+    for x in asistler:
+        x["deger"] = str(x["asist"])
 
     return goller, asistler
 
