@@ -490,12 +490,14 @@ def _lig_kralliklari_ham(slug):
         for liste in executor.map(_kadro_cek, takimlar):
             tum_oyuncular.extend(liste)
 
-    goller = sorted([x for x in tum_oyuncular if x["gol"] > 0], key=lambda x: (-x["gol"], -x["asist"]))[:15]
-    asistler = sorted([x for x in tum_oyuncular if x["asist"] > 0], key=lambda x: (-x["asist"], -x["gol"]))[:15]
-    for x in goller:
-        x["deger"] = str(x["gol"])
-    for x in asistler:
-        x["deger"] = str(x["asist"])
+    goller = [
+        {**x, "deger": str(x["gol"])}
+        for x in sorted([x for x in tum_oyuncular if x["gol"] > 0], key=lambda x: (-x["gol"], -x["asist"]))[:15]
+    ]
+    asistler = [
+        {**x, "deger": str(x["asist"])}
+        for x in sorted([x for x in tum_oyuncular if x["asist"] > 0], key=lambda x: (-x["asist"], -x["gol"]))[:15]
+    ]
 
     return goller, asistler
 
