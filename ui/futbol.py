@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
-from urllib.parse import quote
 import streamlit as st
-from config import TR_TZ
+from config import TR_TZ, favorileri_kaydet
 from api.espn import (
     avrupa_kadrosu_getir,
     canli_puan_durumu_hesapla,
@@ -61,10 +60,8 @@ def kadro_tablosu_ciz(kadro):
 
 
 def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum="pre", ev_sira=None, dep_sira=None, tarih_iso=None):
-    ev_fav, dep_fav = ev in favoriler, dep in favoriler
-    t_ek = f"&t={tarih_iso}" if tarih_iso else ""
-    ev_yildiz = f"<a class='{'fav-star' if ev_fav else 'fav-star-empty'}' href='?fav={quote(ev)}{t_ek}' target='_self'>{'⭐' if ev_fav else '☆'}</a>"
-    dep_yildiz = f"<a class='{'fav-star' if dep_fav else 'fav-star-empty'}' href='?fav={quote(dep)}{t_ek}' target='_self'>{'⭐' if dep_fav else '☆'}</a>"
+    ev_yildiz = "⭐ " if ev in favoriler else ""
+    dep_yildiz = " ⭐" if dep in favoriler else ""
     ev_sira_h = f"<span style='font-size:10px; color:#9ca3af; font-weight:500; margin-right:3px;'>({ev_sira}.)</span>" if ev_sira else ""
     dep_sira_h = f"<span style='font-size:10px; color:#9ca3af; font-weight:500; margin-left:3px;'>({dep_sira}.)</span>" if dep_sira else ""
     ev_img = f"<img src='{ev_logo}' width='19' height='19' style='object-fit:contain;'>" if ev_logo else ""
@@ -80,11 +77,11 @@ def mac_satiri_html(ev, ev_logo, dep, dep_logo, skor, alt_yazi, favoriler, durum
     return (
         f"<div style='display:flex; align-items:center; justify-content:space-between; padding:1px 2px 1px 6px; border-left:3px solid {serit}; border-radius:4px;'>"
         f"<div style='flex:1; display:flex; align-items:center; justify-content:flex-end; gap:4px; text-align:right; min-width:0;'>"
-        f"{ev_yildiz}<span style='font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;'>{ev_sira_h}{ev}</span>{ev_img}</div>"
+        f"<span style='font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;'>{ev_yildiz}{ev_sira_h}{ev}</span>{ev_img}</div>"
         f"<div style='min-width:58px; text-align:center; padding:0 3px;'>"
         f"<div style='font-weight:700; font-size:13.5px; color:{skor_r}; line-height:1.1;'>{skor}</div><div>{rozet}</div></div>"
         f"<div style='flex:1; display:flex; align-items:center; justify-content:flex-start; gap:4px; text-align:left; min-width:0;'>"
-        f"{dep_img}<span style='font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;'>{dep}{dep_sira_h}</span>{dep_yildiz}</div></div>"
+        f"{dep_img}<span style='font-weight:600; font-size:12px; color:#ffffff; line-height:1.15;'>{dep}{dep_sira_h}{dep_yildiz}</span></div></div>"
     )
 
 
@@ -323,6 +320,16 @@ def detaylari_ciz(mac, favoriler_list):
             puan_tablosu_ciz(canli_tablo, mac["slug"], favoriler_list, vurgulu_takimlar=[mac["ev"], mac["deplasman"]])
 
 
+def _favori_degistir(takim_adi):
+    fav_veri = st.session_state["favoriler"]
+    if takim_adi in fav_veri["futbol"]:
+        fav_veri["futbol"].remove(takim_adi)
+    else:
+        fav_veri["futbol"].append(takim_adi)
+    favorileri_kaydet(fav_veri)
+    st.session_state["favoriler"] = fav_veri
+
+
 @st.fragment
 def mac_karti_ciz(mac, favoriler, siralama_map=None, tarih_iso=None):
     with st.container(border=True):
@@ -335,13 +342,31 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None, tarih_iso=None):
             ),
             unsafe_allow_html=True,
         )
+
         acik_maclar = st.session_state.setdefault("acik_maclar", set())
-        if mac["id"] in acik_maclar:
-            if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
-                acik_maclar.remove(mac["id"])
-                st.rerun(scope="fragment")
+        acik_mi = mac["id"] in acik_maclar
+        ev_fav = mac["ev"] in favoriler
+        dep_fav = mac["deplasman"] in favoriler
+
+        with st.container(key=f"mac_alt_{mac['id']}"):
+            c_ev, c_detay, c_dep = st.columns([1, 5, 1])
+            with c_ev:
+                if st.button("⭐" if ev_fav else "☆", key=f"favev_{mac['id']}", use_container_width=True, help=f"{mac['ev']} favori"):
+                    _favori_degistir(mac["ev"])
+                    st.rerun()
+            with c_detay:
+                if acik_mi:
+                    if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
+                        acik_maclar.remove(mac["id"])
+                        st.rerun(scope="fragment")
+                else:
+                    if st.button("📊 Maç Detayları", key=f"detay_{mac['id']}", use_container_width=True):
+                        acik_maclar.add(mac["id"])
+                        st.rerun(scope="fragment")
+            with c_dep:
+                if st.button("⭐" if dep_fav else "☆", key=f"favdep_{mac['id']}", use_container_width=True, help=f"{mac['deplasman']} favori"):
+                    _favori_degistir(mac["deplasman"])
+                    st.rerun()
+
+        if acik_mi:
             detaylari_ciz(mac, favoriler)
-        else:
-            if st.button("📊 Maç Detayları", key=f"detay_{mac['id']}", use_container_width=True):
-                acik_maclar.add(mac["id"])
-                st.rerun(scope="fragment")
