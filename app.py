@@ -2,6 +2,7 @@ import base64
 import os
 from datetime import date, datetime, timedelta
 import streamlit as st
+from streamlit_cookies_controller import CookieController
 from config import LIGLER, favorileri_kaydet, favorileri_yukle
 from api.espn import (
     coklu_siralama_haritasi_getir,
@@ -15,10 +16,25 @@ from ui.futbol import mac_karti_ciz, mac_satiri_html, puan_tablosu_ciz, takim_pr
 
 st.set_page_config(page_title="Saha & Pist", page_icon="⚡", layout="centered")
 
+# --- TARAYICI ÇEREZ KONTROLCÜSÜ ---
+st.session_state["_cookie_ctrl"] = CookieController()
+
 # --- CSS YÜKLE ---
 if os.path.exists("style.css"):
     with open("style.css", "r", encoding="utf-8") as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+
+# --- STATE BAŞLATMA & ÇEREZDEN FAVORİ OKUMA ---
+cerez_fav = favorileri_yukle()
+if "favoriler" not in st.session_state:
+    st.session_state["favoriler"] = cerez_fav
+elif not st.session_state["favoriler"]["futbol"] and not st.session_state["favoriler"]["f1"]:
+    if cerez_fav["futbol"] or cerez_fav["f1"]:
+        st.session_state["favoriler"] = cerez_fav
+
+st.session_state.setdefault("secilen_tarih", date.today())
+st.session_state.setdefault("arama_acik", False)
+st.session_state.setdefault("secilen_takim", None)
 
 # --- URL PARAMETRELERİ ---
 if "t" in st.query_params:
@@ -33,7 +49,7 @@ if "t" in st.query_params:
 if "fav" in st.query_params:
     st.session_state["acilis_gosterildi"] = True
     fav_takim = st.query_params["fav"]
-    fav_veri = favorileri_yukle()
+    fav_veri = st.session_state["favoriler"]
     if fav_takim in fav_veri["futbol"]:
         fav_veri["futbol"].remove(fav_takim)
     else:
@@ -41,7 +57,6 @@ if "fav" in st.query_params:
     favorileri_kaydet(fav_veri)
     st.session_state["favoriler"] = fav_veri
     st.query_params.clear()
-    st.rerun()
 
 # --- AÇILIŞ EKRANI ---
 if "acilis_gosterildi" not in st.session_state:
@@ -115,16 +130,10 @@ def canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler_futbol, tarih_iso
                 mac_karti_ciz(mac, favoriler_futbol, siralama_map, tarih_iso)
 
 
-# --- STATE BAŞLATMA ---
-st.session_state.setdefault("favoriler", favorileri_yukle())
-st.session_state.setdefault("secilen_tarih", date.today())
-st.session_state.setdefault("arama_acik", False)
-st.session_state.setdefault("secilen_takim", None)
 favoriler = st.session_state["favoriler"]
-
 AYLAR_TR = ["", "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
 
-# --- ÜST BAŞLIK & SAĞ ÜST BÜYÜTEÇ (SAYFA YENİLEMEDEN) ---
+# --- ÜST BAŞLIK & SAĞ ÜST BÜYÜTEÇ ---
 with st.container(key="ust_bar"):
     baslik_col, ara_col = st.columns([5, 1], vertical_alignment="center")
     with baslik_col:
@@ -157,7 +166,7 @@ if st.session_state["arama_acik"]:
             st.session_state["arama_acik"] = False
             st.rerun()
 
-# --- YATAY TARİH ÇUBUĞU (SAYFA YENİLEMEDEN) ---
+# --- YATAY TARİH ÇUBUĞU ---
 secilen_tarih = st.session_state["secilen_tarih"]
 gunler = [secilen_tarih + timedelta(days=fark) for fark in (-2, -1, 0, 1, 2)]
 gun_etiketleri = {g: f"{g.day} {AYLAR_TR[g.month]}" for g in gunler}
@@ -201,7 +210,6 @@ if ana_mod == "⚽ Futbol":
             if yeni_futbol_fav != favoriler["futbol"]:
                 favoriler["futbol"] = yeni_futbol_fav
                 favorileri_kaydet(favoriler)
-                st.rerun()
 
         canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler["futbol"], tarih_iso)
 
