@@ -229,7 +229,11 @@ def _lig_puan_durumu_ham(slug):
         stats = {s["name"]: s.get("value") for s in e.get("stats", [])}
         sonuc.append({
             "rank": int(stats.get("rank") or i),
-            "team": {"name": team.get("displayName", ""), "logo": logos[0]["href"] if logos else ""},
+            "team": {
+                "id": str(team.get("id", "")),
+                "name": team.get("displayName", ""),
+                "logo": logos[0]["href"] if logos else "",
+            },
             "all": {
                 "played": int(stats.get("gamesPlayed") or 0),
                 "win": int(stats.get("wins") or 0),
@@ -431,3 +435,45 @@ def tum_takimlari_getir():
         return _tum_takimlar_ham()
     except Exception:
         return []
+
+
+@st.cache_data(ttl=3600)
+def _lig_kralliklari_ham(slug):
+    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/leaders", timeout=15)
+    r.raise_for_status()
+    veri = r.json()
+
+    goller, asistler = [], []
+    kategoriler = veri.get("leaders") or veri.get("categories") or []
+
+    for kat in kategoriler:
+        kat_ad = (kat.get("name") or kat.get("displayName") or "").lower()
+        hedef = None
+        if "assist" in kat_ad:
+            hedef = asistler
+        elif "goal" in kat_ad:
+            hedef = goller
+        if hedef is None:
+            continue
+
+        for item in kat.get("leaders", [])[:15]:
+            ath = item.get("athlete") or {}
+            takim = ath.get("team") or item.get("team") or {}
+            logos = takim.get("logos") or []
+            logo = logos[0].get("href", "") if logos else takim.get("logo", "")
+            hedef.append({
+                "oyuncu": ath.get("displayName") or ath.get("shortName") or "-",
+                "takim": takim.get("displayName") or takim.get("shortDisplayName") or "",
+                "takim_id": str(takim.get("id", "")),
+                "logo": logo,
+                "deger": item.get("displayValue") or str(int(item.get("value") or 0)),
+            })
+
+    return goller, asistler
+
+
+def lig_kralliklari_getir(slug):
+    try:
+        return _lig_kralliklari_ham(slug), None
+    except Exception as ex:
+        return ([], []), f"Gol/Asist krallığı alınamadı: {ex}"
