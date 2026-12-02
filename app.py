@@ -7,11 +7,18 @@ from api.espn import (
     coklu_siralama_haritasi_getir,
     eleme_turlarini_getir,
     gunun_maclarini_getir,
+    lig_kralliklari_getir,
     lig_puan_durumu_getir,
     tum_takimlari_getir,
 )
 from ui.f1 import f1_sekmesini_ciz
-from ui.futbol import mac_karti_ciz, mac_satiri_html, puan_tablosu_ciz, takim_profilini_ciz
+from ui.futbol import (
+    krallik_tablosu_ciz,
+    mac_karti_ciz,
+    mac_satiri_html,
+    puan_tablosu_ciz,
+    takim_profilini_ciz,
+)
 
 st.set_page_config(page_title="Saha & Pist", page_icon="⚡", layout="centered")
 
@@ -27,6 +34,17 @@ if "t" in st.query_params:
         st.session_state["secilen_tarih"] = datetime.strptime(st.query_params["t"], "%Y-%m-%d").date()
     except Exception:
         pass
+    st.query_params.clear()
+    st.rerun()
+
+# --- URL TAKIM PROFİLİ PARAMETRESİ ---
+if "takim_id" in st.query_params:
+    st.session_state["acilis_gosterildi"] = True
+    st.session_state["secilen_takim"] = {
+        "id": st.query_params["takim_id"],
+        "ad": st.query_params.get("takim_ad", ""),
+        "logo": "",
+    }
     st.query_params.clear()
     st.rerun()
 
@@ -221,13 +239,34 @@ if ana_mod == "⚽ Futbol":
     with f_tab2:
         secilen_puan_ligi = st.selectbox("Lig Seç", list(LIGLER.keys()))
         slug = LIGLER[secilen_puan_ligi]
-        puan_listesi, p_hata = lig_puan_durumu_getir(slug)
-        if p_hata:
-            st.error(p_hata)
-        elif not puan_listesi:
-            st.info("Bu lig için puan durumu bulunamadı.")
+
+        puan_alt_mod = (
+            st.segmented_control(
+                "Puan Alt Mod",
+                options=["📊 Tablo", "⚽ Gol Krallığı", "🎯 Asist Krallığı"],
+                default="📊 Tablo",
+                label_visibility="collapsed",
+            )
+            or "📊 Tablo"
+        )
+
+        if puan_alt_mod == "📊 Tablo":
+            puan_listesi, p_hata = lig_puan_durumu_getir(slug)
+            if p_hata:
+                st.error(p_hata)
+            elif not puan_listesi:
+                st.info("Bu lig için puan durumu bulunamadı.")
+            else:
+                st.caption("💡 Takım adına dokunarak fikstür ve kadrosunu açabilirsin")
+                puan_tablosu_ciz(puan_listesi, slug, favoriler["futbol"])
         else:
-            puan_tablosu_ciz(puan_listesi, slug, favoriler["futbol"])
+            (goller, asistler), k_hata = lig_kralliklari_getir(slug)
+            if k_hata:
+                st.error(k_hata)
+            elif puan_alt_mod == "⚽ Gol Krallığı":
+                krallik_tablosu_ciz(goller, baslik_ikon="⚽")
+            else:
+                krallik_tablosu_ciz(asistler, baslik_ikon="🎯")
 
     with f_tab3:
         secilen_kupa = st.selectbox("Turnuva Seç", ["Şampiyonlar Ligi", "Avrupa Ligi"])
