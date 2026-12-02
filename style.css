@@ -209,3 +209,21 @@ a.tarih-kutu.aktif {
     width: auto !important;
     min-width: 0 !important;
 }
+
+/* Takım profilinde büyük logo ve favori yıldızını yan yana tut */
+.st-key-profil_ust [data-testid="stHorizontalBlock"] {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+}
+.st-key-profil_ust [data-testid="stColumn"]:first-child,
+.st-key-profil_ust [data-testid="stColumn"]:last-child {
+    flex: 0 0 46px !important;
+    width: 46px !important;
+    min-width: 46px !important;
+}
+.st-key-profil_ust [data-testid="stColumn"]:nth-child(2) {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+}
