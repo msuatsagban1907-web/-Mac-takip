@@ -1,5 +1,6 @@
 import base64
 import os
+import uuid
 from datetime import date, datetime, timedelta
 import streamlit as st
 from config import LIGLER, favorileri_kaydet, favorileri_yukle
@@ -20,9 +21,15 @@ if os.path.exists("style.css"):
     with open("style.css", "r", encoding="utf-8") as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
-# --- URL'DEN PROFİL VE TARİH OKU ---
+# --- OTOMATİK KİŞİSEL KİMLİK (KULLANICI ADI GİRMEDEN) ---
 if "profil_adi" not in st.session_state:
-    st.session_state["profil_adi"] = st.query_params.get("u", "").strip().lower()
+    url_id = st.query_params.get("u", "").strip().lower()
+    if not url_id:
+        url_id = uuid.uuid4().hex[:8]
+        st.query_params["u"] = url_id
+    st.session_state["profil_adi"] = url_id
+elif st.query_params.get("u", "") != st.session_state["profil_adi"]:
+    st.query_params["u"] = st.session_state["profil_adi"]
 
 if "t" in st.query_params:
     st.session_state["acilis_gosterildi"] = True
@@ -119,31 +126,7 @@ def canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler_futbol, tarih_iso
 favoriler = st.session_state["favoriler"]
 AYLAR_TR = ["", "Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
 
-# --- YAN MENÜ: KİŞİSEL PROFİL & FİLTRELER ---
 with st.sidebar:
-    st.header("👤 Profil")
-    girilen_profil = st.text_input(
-        "Favori profilin",
-        value=st.session_state["profil_adi"],
-        placeholder="Örn: suat (kalıcı kayıt için)",
-        help="Kendi profil adını yazarsan favorilerin sadece sana özel kaydedilir.",
-    ).strip().lower()
-
-    if girilen_profil != st.session_state["profil_adi"]:
-        st.session_state["profil_adi"] = girilen_profil
-        if girilen_profil:
-            st.query_params["u"] = girilen_profil
-        elif "u" in st.query_params:
-            del st.query_params["u"]
-        st.session_state["favoriler"] = favorileri_yukle(girilen_profil)
-        st.rerun()
-
-    if st.session_state["profil_adi"]:
-        st.caption(f"✅ Aktif profil: **{st.session_state['profil_adi']}** (Kalıcı)")
-    else:
-        st.caption("ℹ️ Misafir modu (Kalıcı kayıt için profil adı yaz)")
-
-    st.divider()
     st.header("Filtreler")
     secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
 
