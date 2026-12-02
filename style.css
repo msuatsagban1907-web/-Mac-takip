@@ -190,3 +190,22 @@ a.tarih-kutu.aktif {
     width: 42px !important;
     min-width: 42px !important;
 }
+
+/* Maç kartı alt satırındaki yıldız ve detay butonlarını yan yana tut */
+[class*="st-key-mac_alt_"] [data-testid="stHorizontalBlock"] {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+}
+[class*="st-key-mac_alt_"] [data-testid="stColumn"]:first-child,
+[class*="st-key-mac_alt_"] [data-testid="stColumn"]:last-child {
+    flex: 0 0 38px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+}
+[class*="st-key-mac_alt_"] [data-testid="stColumn"]:nth-child(2) {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+}
