@@ -1,6 +1,5 @@
 import base64
 import os
-import uuid
 from datetime import date, datetime, timedelta
 import streamlit as st
 from config import LIGLER, favorileri_kaydet, favorileri_yukle
@@ -21,32 +20,18 @@ if os.path.exists("style.css"):
     with open("style.css", "r", encoding="utf-8") as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
-# --- OTOMATİK KİŞİSEL KİMLİK (KULLANICI ADI GİRMEDEN) ---
-if "profil_adi" not in st.session_state:
-    url_id = st.query_params.get("u", "").strip().lower()
-    if not url_id:
-        url_id = uuid.uuid4().hex[:8]
-        st.query_params["u"] = url_id
-    st.session_state["profil_adi"] = url_id
-elif st.query_params.get("u", "") != st.session_state["profil_adi"]:
-    st.query_params["u"] = st.session_state["profil_adi"]
-
+# --- URL TARİH PARAMETRESİ ---
 if "t" in st.query_params:
     st.session_state["acilis_gosterildi"] = True
     try:
         st.session_state["secilen_tarih"] = datetime.strptime(st.query_params["t"], "%Y-%m-%d").date()
     except Exception:
         pass
-    del st.query_params["t"]
+    st.query_params.clear()
     st.rerun()
 
-# --- STATE BAŞLATMA & GITHUB'A KAYDETME ---
-if "favoriler" not in st.session_state:
-    st.session_state["favoriler"] = favorileri_yukle(st.session_state["profil_adi"])
-
-if st.session_state.pop("_fav_kaydet", False):
-    favorileri_kaydet(st.session_state["favoriler"], st.session_state["profil_adi"])
-
+# --- STATE BAŞLATMA ---
+st.session_state.setdefault("favoriler", favorileri_yukle())
 st.session_state.setdefault("secilen_tarih", date.today())
 st.session_state.setdefault("arama_acik", False)
 st.session_state.setdefault("secilen_takim", None)
