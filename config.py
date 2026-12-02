@@ -22,9 +22,7 @@ TR_TZ = timezone(timedelta(hours=3))
 
 def _github_ayarlar():
     try:
-        token = st.secrets["GITHUB_TOKEN"]
-        repo = st.secrets["GITHUB_REPO"]
-        return token, repo
+        return st.secrets["GITHUB_TOKEN"], st.secrets["GITHUB_REPO"]
     except Exception:
         return None, None
 
@@ -63,10 +61,9 @@ def favorileri_yukle(profil=None):
 
 def favorileri_kaydet(favoriler, profil=None):
     p = (profil if profil is not None else st.session_state.get("profil_adi", "")).strip().lower()
-    if not p:
-        return
     token, repo = _github_ayarlar()
     if not token or not repo:
+        st.error("❌ Secrets eksik: GITHUB_TOKEN veya GITHUB_REPO bulunamadı.")
         return
 
     tum_veri, sha = _github_dosya_oku()
@@ -86,6 +83,10 @@ def favorileri_kaydet(favoriler, profil=None):
     if sha:
         payload["sha"] = sha
     try:
-        requests.put(url, headers=headers, json=payload, timeout=10)
-    except Exception:
-        pass
+        r = requests.put(url, headers=headers, json=payload, timeout=10)
+        if r.status_code in (200, 201):
+            st.toast("✅ Favori GitHub'a kaydedildi!")
+        else:
+            st.error(f"❌ GitHub hatası ({r.status_code}): {r.json().get('message', '')}")
+    except Exception as ex:
+        st.error(f"❌ Bağlantı hatası: {ex}")
