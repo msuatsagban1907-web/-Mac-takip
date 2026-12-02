@@ -243,30 +243,29 @@ header[data-testid="stHeader"] {
     min-width: 0 !important;
 }
 
-/* Tıklanabilir takım linkleri */
-.takim-link {
-    color: #ffffff !important;
-    text-decoration: none !important;
-    display: inline-flex;
-    align-items: center;
+/* Tıklanabilir puan tablosu (eski HTML tablo ile birebir kompakt görünüm) */
+[class*="st-key-puan_kapsayici_"] [data-testid="stVerticalBlock"] {
+    gap: 0px !important;
 }
-.takim-link:hover, .takim-link:active {
-    color: #60a5fa !important;
-}
-
-/* Tıklanabilir puan tablosu satırları */
 [class*="st-key-puan_baslik_"] [data-testid="stHorizontalBlock"],
 [class*="st-key-puan_satir_"] [data-testid="stHorizontalBlock"] {
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     align-items: center !important;
     gap: 4px !important;
-    padding: 3px 0 !important;
+    padding: 4px 2px !important;
+    min-height: 30px !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 [class*="st-key-puan_baslik_"] [data-testid="stHorizontalBlock"] {
     border-bottom: 2px solid rgba(255, 255, 255, 0.16);
+    padding: 5px 2px !important;
 }
+[class*="_yesil"] [data-testid="stHorizontalBlock"] { border-left: 3px solid #2ecc71; }
+[class*="_mavi"] [data-testid="stHorizontalBlock"] { border-left: 3px solid #3498db; }
+[class*="_kirmizi"] [data-testid="stHorizontalBlock"] { border-left: 3px solid #e74c3c; }
+[class*="_vurgu"] [data-testid="stHorizontalBlock"] { background: rgba(52, 152, 219, 0.22); }
+
 [class*="st-key-puan_baslik_"] [data-testid="stColumn"]:nth-child(1),
 [class*="st-key-puan_satir_"] [data-testid="stColumn"]:nth-child(1) { flex: 0 0 28px !important; width: 28px !important; min-width: 28px !important; }
 [class*="st-key-puan_baslik_"] [data-testid="stColumn"]:nth-child(2),
@@ -282,13 +281,19 @@ header[data-testid="stHeader"] {
 
 [class*="st-key-puan_satir_"] button[kind="tertiary"] {
     padding: 0 !important;
-    min-height: 24px !important;
+    margin: 0 !important;
+    min-height: 22px !important;
+    height: 22px !important;
     font-size: 13px !important;
+    line-height: 1.2 !important;
     color: #ffffff !important;
     justify-content: flex-start !important;
     text-align: left !important;
 }
+[class*="st-key-puan_satir_"] .stButton {
+    margin: 0 !important;
+}
 .pt-baslik { font-size: 11px; opacity: 0.8; font-weight: 700; }
-.pt-hucre { font-size: 13px; color: #ffffff; }
+.pt-hucre { font-size: 13px; color: #ffffff; line-height: 1.2; }
 .pt-baslik.orta, .pt-hucre.orta { text-align: center; }
 .pt-baslik.sol, .pt-hucre.sol { text-align: left; }
