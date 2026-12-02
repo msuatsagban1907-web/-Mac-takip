@@ -1,75 +1,123 @@
-#MainMenu {visibility: hidden;}
-footer {visibility: hidden;}
-[data-testid="stToolbar"] {visibility: hidden;}
-[data-testid="stDecoration"] {display: none;}
-header {background: transparent !important;}
+/* Genel koyu tema ve mobil kompakt düzen */
+.stApp {
+    background: linear-gradient(180deg, #0b0f19 0%, #111827 100%);
+    color: #ffffff;
+}
+header[data-testid="stHeader"] {
+    background: transparent !important;
+}
 .block-container {
     padding-top: 1.2rem !important;
     padding-bottom: 2rem !important;
+    max-width: 720px !important;
+}
+#MainMenu, footer {
+    visibility: hidden;
 }
 
-.stApp {
-    color: #f9fafb !important;
-    background-color: #0b0f19;
-    background-image:
-        radial-gradient(circle at 15% 15%, rgba(255, 75, 75, 0.14) 0%, transparent 40%),
-        radial-gradient(circle at 85% 20%, rgba(52, 152, 219, 0.14) 0%, transparent 42%),
-        radial-gradient(circle at 50% 90%, rgba(46, 204, 113, 0.08) 0%, transparent 45%),
-        linear-gradient(180deg, #0b0f19 0%, #111827 50%, #0b0f19 100%);
-    background-attachment: fixed;
-}
-.stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp td, .stApp th, .stApp label {
-    color: #ffffff !important;
-}
-
-.stButton > button {
-    background-color: rgba(255, 255, 255, 0.08) !important;
-    color: #ffffff !important;
-    border: 1px solid rgba(255, 255, 255, 0.16) !important;
-    border-radius: 8px !important;
-    padding: 0.2rem 0.5rem !important;
-    min-height: 28px !important;
-    font-size: 12.5px !important;
-}
-.stButton > button:hover {
-    background-color: rgba(255, 255, 255, 0.16) !important;
-    border-color: rgba(255, 255, 255, 0.35) !important;
-}
-
+/* Kartlara hafif cam efekti */
 [data-testid="stVerticalBlockBorderWrapper"] {
-    background: rgba(20, 26, 40, 0.72) !important;
-    backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    border-radius: 11px !important;
-    padding: 6px 8px !important;
-}
-[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlock"] {
-    gap: 0.35rem !important;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 12px !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-[data-testid="stSidebar"] {
-    background: rgba(11, 15, 25, 0.95) !important;
-    border-right: 1px solid rgba(255, 255, 255, 0.06);
+/* Üst başlık ve büyüteç hizalama */
+.uygulama-baslik {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    color: #ffffff;
+    text-align: center;
+}
+.st-key-ust_bar [data-testid="stHorizontalBlock"],
+.st-key-tarih_bar [data-testid="stHorizontalBlock"] {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+}
+.st-key-ust_bar [data-testid="stColumn"]:last-child,
+.st-key-tarih_bar [data-testid="stColumn"]:last-child {
+    flex: 0 0 46px !important;
+    width: 46px !important;
+    min-width: 46px !important;
+}
+.st-key-tarih_bar [data-testid="stColumn"]:first-child {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
 }
 
-a.fav-star {
-    text-decoration: none !important;
+/* Maç satırı düzeni */
+.mac-satir {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1px 2px 1px 6px;
+    border-radius: 4px;
+}
+.mac-takim {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+.mac-ev { justify-content: flex-end; text-align: right; }
+.mac-dep { justify-content: flex-start; text-align: left; }
+.mac-ad { font-weight: 600; font-size: 12px; color: #ffffff; line-height: 1.15; }
+.mac-orta { min-width: 58px; text-align: center; padding: 0 3px; }
+.mac-skor { font-weight: 700; font-size: 13.5px; line-height: 1.1; }
+.sira-etiket { font-size: 10px; color: #9ca3af; font-weight: 500; }
+
+/* Ortak HTML tablolar (Futbol & F1) */
+.veri-tablo {
+    width: 100%;
+    border-collapse: collapse;
     font-size: 13px;
-    line-height: 1;
-    padding: 0 2px;
-    color: #facc15 !important;
 }
-a.fav-star-empty {
-    text-decoration: none !important;
-    font-size: 13px;
-    line-height: 1;
-    padding: 0 2px;
-    color: #9ca3af !important;
+.veri-tablo thead tr {
+    border-bottom: 2px solid rgba(255, 255, 255, 0.16);
+    font-size: 11px;
+    opacity: 0.82;
 }
+.veri-tablo tbody tr {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.veri-tablo th, .veri-tablo td {
+    padding: 6px 3px;
+}
+.veri-tablo .sol { text-align: left; }
+.veri-tablo .orta { text-align: center; }
 
-@keyframes pulse-live {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.35; transform: scale(0.8); }
+/* Maç istatistik karşılaştırma çubukları */
+.ist-satir {
+    padding: 6px 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.ist-ust {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12.5px;
+    color: #ffffff;
+    margin-bottom: 4px;
+}
+.ist-bar-wrap {
+    display: flex;
+    height: 4px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+    gap: 2px;
+}
+.ist-bar-ev { background: #3b82f6; border-radius: 999px 0 0 999px; }
+.ist-bar-dep { background: #ef4444; border-radius: 0 999px 999px 0; }
+
+/* Canlı nokta animasyonu ve durum rozetleri */
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
 }
 .live-dot {
     display: inline-block;
@@ -78,120 +126,38 @@ a.fav-star-empty {
     background-color: #ff4b4b;
     border-radius: 50%;
     margin-right: 4px;
-    vertical-align: middle;
-    animation: pulse-live 1.2s ease-in-out infinite;
+    animation: pulse 1.2s infinite;
 }
 .durum-rozet {
     display: inline-block;
     font-size: 10px;
-    font-weight: 600;
+    font-weight: 700;
     padding: 1px 6px;
     border-radius: 999px;
-    margin-top: 1px;
+    margin-top: 2px;
 }
-.rozet-live { background: rgba(255, 75, 75, 0.18); color: #ff4b4b; }
-.rozet-pre  { background: rgba(52, 152, 219, 0.18); color: #5dade2; }
-.rozet-post { background: rgba(128, 128, 128, 0.20); color: #bbb; }
+.rozet-live { background: rgba(255, 75, 75, 0.2); color: #ff4b4b; }
+.rozet-post { background: rgba(255, 255, 255, 0.1); color: #d1d5db; }
+.rozet-pre  { background: rgba(52, 152, 219, 0.2); color: #60a5fa; }
 
+/* Son 5 maç form kutuları */
 .form-kutu {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
+    display: inline-block;
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+    text-align: center;
     border-radius: 6px;
     font-size: 12px;
     font-weight: 700;
-    color: #ffffff;
-    margin: 0 3px;
-}
-.form-G { background-color: #2ecc71; }
-.form-B { background-color: #6b7280; }
-.form-M { background-color: #e74c3c; }
-
-/* Üst Başlık ve Sağ Üst Büyüteç */
-.ust-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 10px;
-}
-.ust-bosluk {
-    width: 34px;
-}
-.uygulama-baslik {
-    font-size: 19px;
-    font-weight: 700;
-    letter-spacing: 0.6px;
-    color: #ffffff;
-    text-align: center;
-    margin: 0;
-}
-a.ara-ikon {
-    width: 34px;
-    height: 34px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 10px;
-    text-decoration: none !important;
-    font-size: 16px;
-}
-
-/* Yatay Tarih Çubuğu */
-.tarih-cubugu {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 5px;
-    background: rgba(20, 26, 40, 0.75);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
-    padding: 5px;
-    margin-bottom: 12px;
-}
-a.tarih-kutu {
-    flex: 1;
-    text-align: center;
-    text-decoration: none !important;
-    padding: 6px 2px;
-    border-radius: 8px;
-    color: #9ca3af !important;
-    font-size: 11px;
-    line-height: 1.25;
-}
-a.tarih-kutu b {
-    display: block;
-    font-size: 14px;
+    margin: 0 2px;
     color: #ffffff;
 }
-a.tarih-kutu.aktif {
-    background: rgba(255, 75, 75, 0.22);
-    border: 1px solid rgba(255, 75, 75, 0.55);
-    color: #ffffff !important;
-}
+.form-G { background: #16a34a; }
+.form-B { background: #6b7280; }
+.form-M { background: #dc2626; }
 
-/* Üst barın mobilde alt alta düşmesini engelle */
-.st-key-ust_bar [data-testid="stHorizontalBlock"] {
-    flex-direction: row !important;
-    flex-wrap: nowrap !important;
-    align-items: center !important;
-}
-.st-key-ust_bar [data-testid="stColumn"]:first-child {
-    flex: 1 1 auto !important;
-    width: auto !important;
-    min-width: 0 !important;
-    padding-left: 42px;
-}
-.st-key-ust_bar [data-testid="stColumn"]:last-child {
-    flex: 0 0 42px !important;
-    width: 42px !important;
-    min-width: 42px !important;
-}
-
-/* Maç kartı alt satırındaki yıldız ve detay butonlarını yan yana tut */
+/* Maç kartı alt satırındaki yıldız ve detay butonlarını yan yana ve kompakt tut */
 [class*="st-key-mac_alt_"] [data-testid="stHorizontalBlock"] {
     flex-direction: row !important;
     flex-wrap: nowrap !important;
@@ -207,6 +173,23 @@ a.tarih-kutu.aktif {
 [class*="st-key-mac_alt_"] [data-testid="stColumn"]:nth-child(2) {
     flex: 1 1 auto !important;
     width: auto !important;
+    min-width: 0 !important;
+}
+[class*="st-key-mac_alt_"] button,
+[class*="st-key-profil_link_"] button {
+    min-height: 32px !important;
+    padding: 2px 8px !important;
+    font-size: 12px !important;
+}
+
+/* Maç detayındaki takım profili butonlarını mobilde yan yana tut */
+[class*="st-key-profil_link_"] [data-testid="stHorizontalBlock"] {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+}
+[class*="st-key-profil_link_"] [data-testid="stColumn"] {
+    flex: 1 1 50% !important;
     min-width: 0 !important;
 }
 
