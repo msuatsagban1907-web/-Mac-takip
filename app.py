@@ -19,6 +19,10 @@ st.set_page_config(page_title="Saha & Pist", page_icon="⚡", layout="centered")
 # --- TARAYICI ÇEREZ KONTROLCÜSÜ ---
 st.session_state["_cookie_ctrl"] = CookieController()
 
+# Bekleyen favori değişikliği varsa sayfa yenilenmeden çereze yaz
+if st.session_state.pop("_fav_kaydet", False):
+    favorileri_kaydet(st.session_state["favoriler"])
+
 # --- CSS YÜKLE ---
 if os.path.exists("style.css"):
     with open("style.css", "r", encoding="utf-8") as f:
@@ -45,18 +49,6 @@ if "t" in st.query_params:
         pass
     st.query_params.clear()
     st.rerun()
-
-if "fav" in st.query_params:
-    st.session_state["acilis_gosterildi"] = True
-    fav_takim = st.query_params["fav"]
-    fav_veri = st.session_state["favoriler"]
-    if fav_takim in fav_veri["futbol"]:
-        fav_veri["futbol"].remove(fav_takim)
-    else:
-        fav_veri["futbol"].append(fav_takim)
-    favorileri_kaydet(fav_veri)
-    st.session_state["favoriler"] = fav_veri
-    st.query_params.clear()
 
 # --- AÇILIŞ EKRANI ---
 if "acilis_gosterildi" not in st.session_state:
