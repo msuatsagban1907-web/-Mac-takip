@@ -2,7 +2,7 @@ import base64
 import os
 from datetime import datetime, timedelta
 import streamlit as st
-from config import LIGLER, TR_TZ, favorileri_kaydet, favorileri_yukle
+from config import LIGLER, TR_TZ, cookie_baslat, favorileri_kaydet, favorileri_yukle
 from api.espn import (
     coklu_siralama_haritasi_getir,
     eleme_turlarini_getir,
@@ -30,12 +30,13 @@ if "t" in st.query_params:
     st.query_params.clear()
     st.rerun()
 
-# --- STATE BAŞLATMA (TR SAAT DİLİMİ İLE) ---
+# --- STATE BAŞLATMA (TR SAAT DİLİMİ + COOKIE) ---
 bugun_tr = datetime.now(TR_TZ).date()
 st.session_state.setdefault("favoriler", favorileri_yukle())
 st.session_state.setdefault("secilen_tarih", bugun_tr)
 st.session_state.setdefault("arama_acik", False)
 st.session_state.setdefault("secilen_takim", None)
+cookie_baslat()
 
 # --- AÇILIŞ EKRANI ---
 if "acilis_gosterildi" not in st.session_state:
