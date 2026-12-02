@@ -1,8 +1,8 @@
 import json
-import os
 from datetime import timedelta, timezone
+import streamlit as st
 
-FAVORI_DOSYASI = "favoriler.json"
+COOKIE_ADI = "saha_pist_favoriler"
 ESPN_BASE = "https://site.api.espn.com/apis"
 ESPN_SEARCH_URL = "https://site.web.api.espn.com/apis/search/v2"
 F1_API_URL = "https://api.jolpi.ca/ergast/f1"
@@ -19,21 +19,30 @@ TR_TZ = timezone(timedelta(hours=3))
 
 
 def favorileri_yukle():
-    if os.path.exists(FAVORI_DOSYASI):
+    ctrl = st.session_state.get("_cookie_ctrl")
+    if ctrl:
         try:
-            with open(FAVORI_DOSYASI, "r", encoding="utf-8") as f:
-                veri = json.load(f)
-                if isinstance(veri, list):
-                    return {"futbol": veri, "f1": []}
-                return veri
+            veri = ctrl.get(COOKIE_ADI)
+            if isinstance(veri, str):
+                veri = json.loads(veri)
+            if isinstance(veri, dict):
+                return {
+                    "futbol": list(veri.get("futbol", [])),
+                    "f1": list(veri.get("f1", [])),
+                }
         except Exception:
             pass
     return {"futbol": [], "f1": []}
 
 
 def favorileri_kaydet(favoriler):
-    try:
-        with open(FAVORI_DOSYASI, "w", encoding="utf-8") as f:
-            json.dump(favoriler, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
+    ctrl = st.session_state.get("_cookie_ctrl")
+    if ctrl:
+        try:
+            ctrl.set(
+                COOKIE_ADI,
+                json.dumps(favoriler, ensure_ascii=False),
+                max_age=31536000,  # 1 yıl tarayıcıda saklar
+            )
+        except Exception:
+            pass
