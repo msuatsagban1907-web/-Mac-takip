@@ -91,43 +91,50 @@ def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
     if avrupa_kupasi:
         st.caption("🟢 İlk 8: Son 16  |  🔵 9–24: Play-off  |  🔴 25–36: Elendi")
 
-    vurgulu = set(vurgulu_takimlar or [])
-    satirlar = ""
+    satirlar = []
     for s in puan_listesi:
-        sira, takim_adi = s["rank"], s["team"]["name"]
-        takim_id = s["team"].get("id", "")
-        logo = s["team"].get("logo", "")
+        sira = s["rank"]
+        takim_adi = s["team"]["name"]
         yildiz = "⭐ " if takim_adi in favoriler_list else ""
-        logo_html = f"<img src='{logo}' width='18' height='18' style='object-fit:contain; vertical-align:middle; margin-right:5px;'>" if logo else ""
-        av = s["goalsDiff"]
-        av_str = f"+{av}" if av > 0 else str(av)
-        canli_nokta = "<span class='live-dot'></span>" if s.get("canli") else ""
         eski = s.get("eski_sira", sira)
         ok = " 🔼" if sira < eski else (" 🔽" if sira > eski else "")
-        renk_stil = ("border-left: 3px solid #2ecc71;" if sira <= 8 else ("border-left: 3px solid #3498db;" if sira <= 24 else "border-left: 3px solid #e74c3c;")) if avrupa_kupasi else ""
-        arka_plan = "background: rgba(52, 152, 219, 0.22);" if takim_adi in vurgulu else ""
+        av = s["goalsDiff"]
+        satirlar.append({
+            "#": f"{sira}{ok}",
+            "Logo": s["team"].get("logo", ""),
+            "Takım": f"{yildiz}{takim_adi}",
+            "O": s["all"]["played"],
+            "Av": f"+{av}" if av > 0 else str(av),
+            "P": s["points"],
+        })
 
-        if takim_id:
-            link = f"?takim_id={takim_id}&takim_ad={quote(takim_adi)}"
-            takim_h = f"<a href='{link}' target='_self' class='takim-link'>{canli_nokta}{logo_html}{yildiz}{takim_adi}</a>"
-        else:
-            takim_h = f"{canli_nokta}{logo_html}{yildiz}{takim_adi}"
-
-        satirlar += (
-            f"<tr style='{renk_stil} {arka_plan}'>"
-            f"<td class='orta' style='width:34px;'><b>{sira}</b>{ok}</td>"
-            f"<td class='sol'>{takim_h}</td>"
-            f"<td class='orta' style='width:28px;'>{s['all']['played']}</td>"
-            f"<td class='orta' style='width:34px;'>{av_str}</td>"
-            f"<td class='orta' style='width:32px;'><b>{s['points']}</b></td></tr>"
-        )
-    st.markdown(
-        f"<table class='veri-tablo'><thead><tr>"
-        f"<th class='orta'>#</th><th class='sol'>Takım</th>"
-        f"<th class='orta'>O</th><th class='orta'>Av</th>"
-        f"<th class='orta'>P</th></tr></thead><tbody>{satirlar}</tbody></table>",
-        unsafe_allow_html=True,
+    secim = st.dataframe(
+        satirlar,
+        use_container_width=True,
+        hide_index=True,
+        on_select="rerun",
+        selection_mode="single-row",
+        key=f"puan_df_{slug}_{'v' if vurgulu_takimlar else 'n'}",
+        column_config={
+            "#": st.column_config.TextColumn("#", width="small"),
+            "Logo": st.column_config.ImageColumn("", width="small"),
+            "Takım": st.column_config.TextColumn("Takım", width="medium"),
+            "O": st.column_config.NumberColumn("O", width="small"),
+            "Av": st.column_config.TextColumn("Av", width="small"),
+            "P": st.column_config.NumberColumn("P", width="small"),
+        },
     )
+
+    secili_satirlar = secim.selection.rows if secim and secim.selection else []
+    if secili_satirlar:
+        secilen = puan_listesi[secili_satirlar[0]]["team"]
+        if secilen.get("id"):
+            st.session_state["secilen_takim"] = {
+                "id": secilen["id"],
+                "ad": secilen["name"],
+                "logo": secilen.get("logo", ""),
+            }
+            st.rerun()
 
 
 def krallik_tablosu_ciz(liste, baslik_ikon="⚽"):
@@ -138,17 +145,11 @@ def krallik_tablosu_ciz(liste, baslik_ikon="⚽"):
     satirlar = ""
     for i, item in enumerate(liste, start=1):
         logo_h = f"<img src='{item['logo']}' width='16' height='16' style='object-fit:contain; vertical-align:middle; margin-right:4px;'>" if item.get("logo") else ""
-        takim_id = item.get("takim_id", "")
         takim_ad = item.get("takim", "")
-        if takim_id and takim_ad:
-            takim_h = f"<a href='?takim_id={takim_id}&takim_ad={quote(takim_ad)}' target='_self' class='takim-link' style='font-size:11px; opacity:0.72;'>{logo_h}{takim_ad}</a>"
-        else:
-            takim_h = f"<span style='font-size:11px; opacity:0.72;'>{logo_h}{takim_ad}</span>"
-
         satirlar += (
             f"<tr>"
             f"<td class='orta' style='width:30px;'><b>{i}</b></td>"
-            f"<td class='sol'><b>{item['oyuncu']}</b><br>{takim_h}</td>"
+            f"<td class='sol'><b>{item['oyuncu']}</b><br><span style='font-size:11px; opacity:0.72;'>{logo_h}{takim_ad}</span></td>"
             f"<td class='orta' style='width:42px;'><b>{item['deger']}</b></td>"
             f"</tr>"
         )
@@ -248,7 +249,6 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
                     help="Favorilere ekle/çıkar",
                 ):
                     _favori_degistir(takim_adi)
-                    st.rerun()
 
         st.markdown(
             f"<div style='text-align:center; padding-bottom:4px;'>"
@@ -473,7 +473,6 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
             with c_ev:
                 if st.button("⭐" if ev_fav else "☆", key=f"favev_{mac['id']}", use_container_width=True, help=f"{mac['ev']} favori"):
                     _favori_degistir(mac["ev"])
-                    st.rerun()
             with c_detay:
                 if acik_mi:
                     if st.button("Detayları Gizle", key=f"kapat_{mac['id']}", use_container_width=True):
@@ -486,7 +485,6 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
             with c_dep:
                 if st.button("⭐" if dep_fav else "☆", key=f"favdep_{mac['id']}", use_container_width=True, help=f"{mac['deplasman']} favori"):
                     _favori_degistir(mac["deplasman"])
-                    st.rerun()
 
         if acik_mi:
             detaylari_ciz(mac, favoriler)
