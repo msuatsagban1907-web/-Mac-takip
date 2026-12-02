@@ -1,8 +1,8 @@
 import base64
 import os
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 import streamlit as st
-from config import LIGLER, favorileri_kaydet, favorileri_yukle
+from config import LIGLER, TR_TZ, favorileri_kaydet, favorileri_yukle
 from api.espn import (
     coklu_siralama_haritasi_getir,
     eleme_turlarini_getir,
@@ -30,9 +30,10 @@ if "t" in st.query_params:
     st.query_params.clear()
     st.rerun()
 
-# --- STATE BAŞLATMA ---
+# --- STATE BAŞLATMA (TR SAAT DİLİMİ İLE) ---
+bugun_tr = datetime.now(TR_TZ).date()
 st.session_state.setdefault("favoriler", favorileri_yukle())
-st.session_state.setdefault("secilen_tarih", date.today())
+st.session_state.setdefault("secilen_tarih", bugun_tr)
 st.session_state.setdefault("arama_acik", False)
 st.session_state.setdefault("secilen_takim", None)
 
@@ -41,9 +42,9 @@ if "acilis_gosterildi" not in st.session_state:
     st.session_state["acilis_gosterildi"] = True
     logo_yolu, mime = None, None
     for dosya, tip in [
-        ("logo.png .JPG", "image/jpeg"),
         ("logo.jpg", "image/jpeg"),
         ("logo.png", "image/png"),
+        ("logo.png .JPG", "image/jpeg"),
         ("logo.png.jpg", "image/jpeg"),
     ]:
         if os.path.exists(dosya):
@@ -66,10 +67,11 @@ if "acilis_gosterildi" not in st.session_state:
             unsafe_allow_html=True,
         )
 
-# --- 20 SANİYEDE BİR OTOMATİK YENİLENEN MAÇ LİSTESİ ---
-@st.fragment(run_every=20)
-def canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler_futbol, tarih_iso):
-    st.caption("🟢 Skorlar 20 saniyede bir otomatik yenilenir")
+
+# --- MAÇ LİSTESİ ÇİZİMİ ---
+def mac_listesini_ciz(secilen_tarih, secilen_ligler, favoriler_futbol, canli_yenile=False):
+    if canli_yenile:
+        st.caption("🟢 Skorlar 20 saniyede bir otomatik yenilenir")
     maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y%m%d"))
     if hata:
         st.error(f"Hata: {hata}")
@@ -90,14 +92,14 @@ def canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler_futbol, tarih_iso
         st.subheader("⭐ Favori Maçlarım")
         for mac in favori_maclar:
             st.caption(mac["lig"])
-            mac_karti_ciz(mac, favoriler_futbol, siralama_map, tarih_iso)
+            mac_karti_ciz(mac, favoriler_futbol, siralama_map)
         st.divider()
 
     if canli_maclar:
         st.subheader("🔴 Canlı Maçlar")
         for mac in canli_maclar:
             st.caption(mac["lig"])
-            mac_karti_ciz(mac, favoriler_futbol, siralama_map, tarih_iso)
+            mac_karti_ciz(mac, favoriler_futbol, siralama_map)
         st.divider()
 
     for lig in secilen_ligler:
@@ -105,7 +107,12 @@ def canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler_futbol, tarih_iso
         if lig_maclari:
             st.subheader(lig)
             for mac in lig_maclari:
-                mac_karti_ciz(mac, favoriler_futbol, siralama_map, tarih_iso)
+                mac_karti_ciz(mac, favoriler_futbol, siralama_map)
+
+
+@st.fragment(run_every=20)
+def canli_mac_listesi_fragment(secilen_tarih, secilen_ligler, favoriler_futbol):
+    mac_listesini_ciz(secilen_tarih, secilen_ligler, favoriler_futbol, canli_yenile=True)
 
 
 favoriler = st.session_state["favoriler"]
@@ -148,31 +155,46 @@ if st.session_state["arama_acik"]:
             st.session_state["arama_acik"] = False
             st.rerun()
 
-# --- YATAY TARİH ÇUBUĞU ---
+# --- YATAY TARİH ÇUBUĞU + HIZLI TAKVİM ---
 secilen_tarih = st.session_state["secilen_tarih"]
 gunler = [secilen_tarih + timedelta(days=fark) for fark in (-2, -1, 0, 1, 2)]
 gun_etiketleri = {g: f"{g.day} {AYLAR_TR[g.month]}" for g in gunler}
 
-yeni_tarih = st.segmented_control(
-    "Tarih",
-    options=gunler,
-    format_func=lambda g: gun_etiketleri[g],
-    default=secilen_tarih,
-    label_visibility="collapsed",
-)
-if yeni_tarih and yeni_tarih != secilen_tarih:
-    st.session_state["secilen_tarih"] = yeni_tarih
-    st.rerun()
+with st.container(key="tarih_bar"):
+    t_col, takvim_col = st.columns([6, 1], vertical_alignment="center")
+    with t_col:
+        yeni_tarih = st.segmented_control(
+            "Tarih",
+            options=gunler,
+            format_func=lambda g: gun_etiketleri[g],
+            default=secilen_tarih,
+            label_visibility="collapsed",
+        )
+        if yeni_tarih and yeni_tarih != secilen_tarih:
+            st.session_state["secilen_tarih"] = yeni_tarih
+            st.rerun()
+    with takvim_col:
+        with st.popover("📅", use_container_width=True):
+            takvim_tarih = st.date_input("Tarih Seç", value=secilen_tarih, label_visibility="collapsed")
+            if takvim_tarih != secilen_tarih:
+                st.session_state["secilen_tarih"] = takvim_tarih
+                st.rerun()
+            if secilen_tarih != bugun_tr:
+                if st.button("Bugüne Dön", use_container_width=True):
+                    st.session_state["secilen_tarih"] = bugun_tr
+                    st.rerun()
 
-tarih_iso = secilen_tarih.strftime("%Y-%m-%d")
 sezon = secilen_tarih.year if secilen_tarih.month >= 7 else secilen_tarih.year - 1
 
 # --- SPOR SEÇİMİ ---
-ana_mod = st.segmented_control(
-    "Spor",
-    options=["⚽ Futbol", "🏎️ Formula 1"],
-    default="⚽ Futbol",
-    label_visibility="collapsed",
+ana_mod = (
+    st.segmented_control(
+        "Spor",
+        options=["⚽ Futbol", "🏎️ Formula 1"],
+        default="⚽ Futbol",
+        label_visibility="collapsed",
+    )
+    or "⚽ Futbol"
 )
 
 # ==================== FUTBOL ====================
@@ -190,7 +212,10 @@ if ana_mod == "⚽ Futbol":
                 favorileri_kaydet(favoriler)
                 st.rerun()
 
-        canli_mac_listesi(secilen_tarih, secilen_ligler, favoriler["futbol"], tarih_iso)
+        if secilen_tarih == bugun_tr:
+            canli_mac_listesi_fragment(secilen_tarih, secilen_ligler, favoriler["futbol"])
+        else:
+            mac_listesini_ciz(secilen_tarih, secilen_ligler, favoriler["futbol"], canli_yenile=False)
 
     with f_tab2:
         secilen_puan_ligi = st.selectbox("Lig Seç", list(LIGLER.keys()))
@@ -215,7 +240,13 @@ if ana_mod == "⚽ Futbol":
                 st.subheader(tur_adi)
                 for m in tur_maclari:
                     with st.container(border=True):
-                        st.markdown(mac_satiri_html(m["ev"], m["ev_logo"], m["deplasman"], m["dep_logo"], m["skor"], m["zaman"], favoriler["futbol"], durum=m.get("durum", "pre"), tarih_iso=tarih_iso), unsafe_allow_html=True)
+                        st.markdown(
+                            mac_satiri_html(
+                                m["ev"], m["ev_logo"], m["deplasman"], m["dep_logo"],
+                                m["skor"], m["zaman"], favoriler["futbol"], durum=m.get("durum", "pre"),
+                            ),
+                            unsafe_allow_html=True,
+                        )
 
 # ==================== FORMULA 1 ====================
 elif ana_mod == "🏎️ Formula 1":
