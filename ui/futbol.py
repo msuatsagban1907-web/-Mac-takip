@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 import streamlit as st
-from config import TR_TZ, favorileri_kaydet
+from config import TR_TZ
 from api.espn import (
     avrupa_kadrosu_getir,
     canli_puan_durumu_hesapla,
@@ -326,8 +326,8 @@ def _favori_degistir(takim_adi):
         fav_veri["futbol"].remove(takim_adi)
     else:
         fav_veri["futbol"].append(takim_adi)
-    favorileri_kaydet(fav_veri)
     st.session_state["favoriler"] = fav_veri
+    st.session_state["_fav_kaydet"] = True
 
 
 @st.fragment
