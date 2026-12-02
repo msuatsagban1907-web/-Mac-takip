@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from urllib.parse import quote
 import streamlit as st
 from config import TR_TZ, favorileri_kaydet
 from api.espn import (
@@ -94,6 +95,7 @@ def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
     satirlar = ""
     for s in puan_listesi:
         sira, takim_adi = s["rank"], s["team"]["name"]
+        takim_id = s["team"].get("id", "")
         logo = s["team"].get("logo", "")
         yildiz = "⭐ " if takim_adi in favoriler_list else ""
         logo_html = f"<img src='{logo}' width='18' height='18' style='object-fit:contain; vertical-align:middle; margin-right:5px;'>" if logo else ""
@@ -105,10 +107,16 @@ def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
         renk_stil = ("border-left: 3px solid #2ecc71;" if sira <= 8 else ("border-left: 3px solid #3498db;" if sira <= 24 else "border-left: 3px solid #e74c3c;")) if avrupa_kupasi else ""
         arka_plan = "background: rgba(52, 152, 219, 0.22);" if takim_adi in vurgulu else ""
 
+        if takim_id:
+            link = f"?takim_id={takim_id}&takim_ad={quote(takim_adi)}"
+            takim_h = f"<a href='{link}' target='_self' class='takim-link'>{canli_nokta}{logo_html}{yildiz}{takim_adi}</a>"
+        else:
+            takim_h = f"{canli_nokta}{logo_html}{yildiz}{takim_adi}"
+
         satirlar += (
             f"<tr style='{renk_stil} {arka_plan}'>"
             f"<td class='orta' style='width:34px;'><b>{sira}</b>{ok}</td>"
-            f"<td class='sol'>{canli_nokta}{logo_html}{yildiz}{takim_adi}</td>"
+            f"<td class='sol'>{takim_h}</td>"
             f"<td class='orta' style='width:28px;'>{s['all']['played']}</td>"
             f"<td class='orta' style='width:34px;'>{av_str}</td>"
             f"<td class='orta' style='width:32px;'><b>{s['points']}</b></td></tr>"
@@ -118,6 +126,37 @@ def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
         f"<th class='orta'>#</th><th class='sol'>Takım</th>"
         f"<th class='orta'>O</th><th class='orta'>Av</th>"
         f"<th class='orta'>P</th></tr></thead><tbody>{satirlar}</tbody></table>",
+        unsafe_allow_html=True,
+    )
+
+
+def krallik_tablosu_ciz(liste, baslik_ikon="⚽"):
+    if not liste:
+        st.info("Bu lig için henüz istatistik verisi bulunamadı.")
+        return
+
+    satirlar = ""
+    for i, item in enumerate(liste, start=1):
+        logo_h = f"<img src='{item['logo']}' width='16' height='16' style='object-fit:contain; vertical-align:middle; margin-right:4px;'>" if item.get("logo") else ""
+        takim_id = item.get("takim_id", "")
+        takim_ad = item.get("takim", "")
+        if takim_id and takim_ad:
+            takim_h = f"<a href='?takim_id={takim_id}&takim_ad={quote(takim_ad)}' target='_self' class='takim-link' style='font-size:11px; opacity:0.72;'>{logo_h}{takim_ad}</a>"
+        else:
+            takim_h = f"<span style='font-size:11px; opacity:0.72;'>{logo_h}{takim_ad}</span>"
+
+        satirlar += (
+            f"<tr>"
+            f"<td class='orta' style='width:30px;'><b>{i}</b></td>"
+            f"<td class='sol'><b>{item['oyuncu']}</b><br>{takim_h}</td>"
+            f"<td class='orta' style='width:42px;'><b>{item['deger']}</b></td>"
+            f"</tr>"
+        )
+    st.markdown(
+        f"<table class='veri-tablo'><thead><tr>"
+        f"<th class='orta'>#</th><th class='sol'>Oyuncu / Takım</th>"
+        f"<th class='orta'>{baslik_ikon}</th>"
+        f"</tr></thead><tbody>{satirlar}</tbody></table>",
         unsafe_allow_html=True,
     )
 
@@ -276,7 +315,6 @@ def detaylari_ciz(mac, favoriler_list):
     if mac.get("stadyum"):
         st.caption(f"🏟️ {mac['stadyum']}")
 
-    # Doğrudan takım profiline geçiş butonları
     if mac.get("ev_id") and mac.get("dep_id"):
         with st.container(key=f"profil_link_{mac['id']}"):
             p1, p2 = st.columns(2)
