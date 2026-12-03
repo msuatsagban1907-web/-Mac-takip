@@ -76,6 +76,8 @@ def _kadro_ayikla(ham):
             liste.extend(grup.get("items", []))
         return liste
     return ham
+
+
 @st.cache_data(ttl=600)
 def takim_profili_getir(takim_id):
     def _bilgi():
@@ -104,7 +106,6 @@ def takim_profili_getir(takim_id):
     birlesik = {ev.get("id"): ev for ev in (gecmis + gelecek) if ev.get("id")}
     fikstur_listesi = list(birlesik.values())
 
-    # Sadece takımın kendi ligi ve fikstüründe gerçekten maçı olan turnuvaları ekle
     lig_harita = {}
     def_lig = bilgi.get("defaultLeague") or {}
     if def_lig.get("slug"):
@@ -127,76 +128,22 @@ def takim_profili_getir(takim_id):
         if sl and sl not in lig_harita:
             lig_harita[sl] = SLUG_TR.get(sl, lg.get("name") or sl)
 
+    def _mac_oynanmis_mi(liste):
+        for p in liste:
+            for cat in (p.get("statistics") or {}).get("splits", {}).get("categories", []):
+                for st_item in cat.get("stats", []):
+                    if st_item.get("name") == "appearances" and int(st_item.get("value") or 0) > 0:
+                        return True
+        return False
+
     def _kadro_cek(sl, ad):
         try:
             r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=10)
             r.raise_for_status()
             liste = _kadro_ayikla(r.json().get("athletes", []))
-            return (ad, liste) if liste else (None, None)
-        except Exception:
+            if liste and _mac_oynanmis_mi(liste):
+                return ad, liste
             return None, None
-
-    kadrolar_dict = {}
-    with ThreadPoolExecutor(max_workers=max(1, len(lig_harita))) as executor:
-        futures = [executor.submit(_kadro_cek, sl, ad) for sl, ad in lig_harita.items()]
-        for future in futures:
-            ad, liste = future.result()
-            if ad and liste:
-                kadrolar_dict[ad] = liste
-
-    return bilgi, fikstur_listesi, kadrolar_dict
-@st.cache_data(ttl=600)
-def takim_profili_getir(takim_id):
-    def _bilgi():
-        try:
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}", timeout=12)
-            r.raise_for_status()
-            return r.json().get("team", {})
-        except Exception:
-            return {}
-
-    def _fikstur(gelecek=False):
-        try:
-            params = {"fixture": "true"} if gelecek else None
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/schedule", params=params, timeout=12)
-            r.raise_for_status()
-            return r.json().get("events", [])
-        except Exception:
-            return []
-
-    with ThreadPoolExecutor(max_workers=3) as executor:
-        f_b = executor.submit(_bilgi)
-        f_gec = executor.submit(_fikstur, False)
-        f_gel = executor.submit(_fikstur, True)
-        bilgi, gecmis, gelecek = f_b.result(), f_gec.result(), f_gel.result()
-
-    birlesik = {ev.get("id"): ev for ev in (gecmis + gelecek) if ev.get("id")}
-    fikstur_listesi = list(birlesik.values())
-
-    # Takımın oynadığı tüm lig/kupa slug'larını topla
-    lig_harita = {}
-    def_lig = bilgi.get("defaultLeague") or {}
-    if def_lig.get("slug"):
-        sl = def_lig["slug"]
-        lig_harita[sl] = SLUG_TR.get(sl, def_lig.get("name") or sl)
-
-    for ev in fikstur_listesi:
-        lg = ev.get("league") or {}
-        sl = lg.get("slug") or ""
-        if sl and sl not in lig_harita:
-            lig_harita[sl] = SLUG_TR.get(sl, lg.get("name") or sl)
-
-    # Avrupa kupaları fikstürde slug olmadan geldiyse yedek olarak kontrol et
-    for sl in ("uefa.champions", "uefa.europa", "uefa.europa.conf"):
-        if sl not in lig_harita:
-            lig_harita[sl] = SLUG_TR[sl]
-
-    def _kadro_cek(sl, ad):
-        try:
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=10)
-            r.raise_for_status()
-            liste = _kadro_ayikla(r.json().get("athletes", []))
-            return (ad, liste) if liste else (None, None)
         except Exception:
             return None, None
 
