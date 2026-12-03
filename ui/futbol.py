@@ -383,13 +383,42 @@ def _kisa_isim(ad):
         return ad or "-"
     return f"{parcalar[0][0]}. {parcalar[-1]}"
 
+def _mevki_sirasi(p):
+    pos = p.get("position") or {}
+    kis = (pos.get("abbreviation") or "").upper()
+    ad = (pos.get("name") or "").lower()
+
+    # Dikey hat: 0=Kaleci, 1=Defans, 2=Ön Libero, 3=Orta Saha, 4=Hücum Orta/Kanat, 5=Forvet
+    if kis in ("G", "GK") or "goalkeeper" in ad:
+        hat = 0
+    elif kis in ("D", "DF", "CB", "CD", "CD-L", "CD-R", "LB", "RB", "LWB", "RWB", "WB", "SW") or "defender" in ad or "back" in ad:
+        hat = 1
+    elif kis in ("DM", "CDM", "LDM", "RDM") or "defensive midfielder" in ad:
+        hat = 2
+    elif kis in ("M", "MF", "CM", "LCM", "RCM", "LM", "RM") or "midfielder" in ad:
+        hat = 3
+    elif kis in ("AM", "CAM", "LAM", "RAM", "LW", "RW", "LF", "RF") or "attacking" in ad or "winger" in ad:
+        hat = 4
+    else:
+        hat = 5
+
+    # Yatay taraf: -1=Sol, 0=Orta, 1=Sağ
+    if kis.startswith("L") or kis.endswith("-L") or "left" in ad:
+        taraf = -1
+    elif kis.startswith("R") or kis.endswith("-R") or "right" in ad:
+        taraf = 1
+    else:
+        taraf = 0
+
+    return (hat, taraf, int(p.get("formationPlace") or 99))
+
 
 def _dizilis_satirlari(takim_obj):
     oyuncular = [p for p in takim_obj.get("roster", []) if p.get("starter")]
     if not oyuncular:
         return []
 
-    oyuncular.sort(key=lambda p: int(p.get("formationPlace") or 99))
+    oyuncular.sort(key=_mevki_sirasi)
 
     dizilis_str = takim_obj.get("formation") or ""
     sayilar = [int(x) for x in dizilis_str.split("-") if x.isdigit()]
@@ -397,32 +426,21 @@ def _dizilis_satirlari(takim_obj):
         gruplar = [1] + sayilar
         satirlar, idx = [], 0
         for adet in gruplar:
-            satirlar.append(oyuncular[idx:idx + adet])
+            satir = oyuncular[idx:idx + adet]
+            satir.sort(key=lambda p: _mevki_sirasi(p)[1])  # Her satırı soldan sağa diz
+            satirlar.append(satir)
             idx += adet
         return satirlar
 
-    gk, df, mf, fw = [], [], [], []
+    # Diziliş metni yoksa hatlara göre grupla
+    hatlar = {}
     for p in oyuncular:
-        pos = ((p.get("position") or {}).get("abbreviation") or "").upper()
-        if pos in ("G", "GK"):
-            gk.append(p)
-        elif pos in ("D", "DF", "CB", "LB", "RB", "WB", "LWB", "RWB"):
-            df.append(p)
-        elif pos in ("F", "FW", "ST", "CF", "LW", "RW"):
-            fw.append(p)
-        else:
-            mf.append(p)
-    return [g for g in (gk, df, mf, fw) if g]
+        h = _mevki_sirasi(p)[0]
+        hatlar.setdefault(h, []).append(p)
+    return [hatlar[k] for k in sorted(hatlar.keys())]
 
 
 def _saha_html_olustur(ev_takim, dep_takim):
-    siluet_svg = (
-        "data:image/svg+xml;utf8,"
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2394a3b8'>"
-        "<path d='M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z'/>"
-        "</svg>"
-    )
-
     def _oyuncu_kutusu(p, sinif):
         ath = p.get("athlete") or {}
         ath_id = str(ath.get("id") or "")
@@ -433,13 +451,43 @@ def _saha_html_olustur(ev_takim, dep_takim):
         if not foto and ath_id:
             foto = f"https://a.espncdn.com/i/headshots/soccer/players/full/{ath_id}.png"
 
-        bg_stil = f"background-image: url('{foto}'), url(\"{siluet_svg}\");" if foto else f"background-image: url(\"{siluet_svg}\");"
+        foto_katman = f"<div class='saha-foto' style=\"background-image:url('{foto}');\"></div>" if foto else ""
         return (
             f"<div class='saha-oyuncu'>"
-            f"<div class='saha-avatar {sinif}' style=\"{bg_stil}\"></div>"
+            f"<div class='saha-avatar {sinif}'><span>{no or '•'}</span>{foto_katman}</div>"
             f"<div class='saha-isim'><span class='saha-no'>{no}</span> {ad}</div>"
             f"</div>"
         )
+
+    ev_satirlar = _dizilis_satirlari(ev_takim)
+    dep_satirlar = list(reversed(_dizilis_satirlari(dep_takim)))
+
+    ev_html = ""
+    for satir in ev_satirlar:
+        ev_html += "<div class='saha-satir'>" + "".join(_oyuncu_kutusu(p, "ev-renk") for p in satir) + "</div>"
+
+    dep_html = ""
+    for satir in dep_satirlar:
+        dep_html += "<div class='saha-satir'>" + "".join(_oyuncu_kutusu(p, "dep-renk") for p in satir) + "</div>"
+
+    ev_ad = (ev_takim.get("team") or {}).get("displayName", "")
+    dep_ad = (dep_takim.get("team") or {}).get("displayName", "")
+    ev_diz = ev_takim.get("formation") or ""
+    dep_diz = dep_takim.get("formation") or ""
+
+    return (
+        f"<div class='saha-kapsayici'>"
+        f"<div class='saha-ust-etiket'><span class='nokta-ev'></span> {ev_ad} {f'({ev_diz})' if ev_diz else ''}</div>"
+        f"<div class='saha-ceza-ust'></div>"
+        f"<div class='saha-yari'>{ev_html}</div>"
+        f"<div class='saha-orta-cizgi'><div class='saha-orta-daire'></div></div>"
+        f"<div class='saha-yari'>{dep_html}</div>"
+        f"<div class='saha-ceza-alt'></div>"
+        f"<div class='saha-alt-etiket'><span class='nokta-dep'></span> {dep_ad} {f'({dep_diz})' if dep_diz else ''}</div>"
+        f"</div>"
+    )
+
+    
 
     ev_satirlar = _dizilis_satirlari(ev_takim)
     dep_satirlar = list(reversed(_dizilis_satirlari(dep_takim)))
