@@ -8,6 +8,23 @@ from config import ESPN_BASE, ESPN_SEARCH_URL, LIGLER, TR_TZ
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "Mozilla/5.0"})
 
+SLUG_TR = {
+    "tur.1": "Süper Lig",
+    "tur.cup": "Türkiye Kupası",
+    "eng.1": "Premier Lig",
+    "eng.fa": "FA Cup",
+    "eng.league_cup": "EFL Cup",
+    "esp.1": "La Liga",
+    "esp.copa_del_rey": "Copa del Rey",
+    "ita.1": "Serie A",
+    "ita.coppa_italia": "Coppa Italia",
+    "ger.1": "Bundesliga",
+    "fra.1": "Ligue 1",
+    "uefa.champions": "Şampiyonlar Ligi",
+    "uefa.europa": "Avrupa Ligi",
+    "uefa.europa.conf": "Konferans Ligi",
+}
+
 
 @st.cache_data(ttl=600)
 def _espn_arama_ham(sorgu):
@@ -50,6 +67,17 @@ def espn_arama_yap(sorgu):
         return [], []
 
 
+def _kadro_ayikla(ham):
+    if not ham:
+        return []
+    if isinstance(ham[0], dict) and "items" in ham[0]:
+        liste = []
+        for grup in ham:
+            liste.extend(grup.get("items", []))
+        return liste
+    return ham
+
+
 @st.cache_data(ttl=600)
 def takim_profili_getir(takim_id):
     def _bilgi():
@@ -75,61 +103,45 @@ def takim_profili_getir(takim_id):
         f_gel = executor.submit(_fikstur, True)
         bilgi, gecmis, gelecek = f_b.result(), f_gec.result(), f_gel.result()
 
-    lig_slug = (bilgi.get("defaultLeague") or {}).get("slug") or ""
-    denenecek_sluglar = [s for s in [lig_slug, "all", "uefa.champions", "uefa.europa"] if s]
-
-    kadro = []
-    for sl in denenecek_sluglar:
-        try:
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=12)
-            r.raise_for_status()
-            ham = r.json().get("athletes", [])
-            if ham:
-                if isinstance(ham[0], dict) and "items" in ham[0]:
-                    for grup in ham:
-                        kadro.extend(grup.get("items", []))
-                else:
-                    kadro = ham
-                break
-        except Exception:
-            continue
-
     birlesik = {ev.get("id"): ev for ev in (gecmis + gelecek) if ev.get("id")}
-    return bilgi, list(birlesik.values()), kadro
+    fikstur_listesi = list(birlesik.values())
 
+    # Takımın oynadığı tüm lig/kupa slug'larını topla
+    lig_harita = {}
+    def_lig = bilgi.get("defaultLeague") or {}
+    if def_lig.get("slug"):
+        sl = def_lig["slug"]
+        lig_harita[sl] = SLUG_TR.get(sl, def_lig.get("name") or sl)
 
-@st.cache_data(ttl=600)
-def avrupa_kadrosu_getir(takim_id):
-    avrupa_kupalari = [
-        ("uefa.champions", "Şampiyonlar Ligi"),
-        ("uefa.europa", "Avrupa Ligi"),
-        ("uefa.europa.conf", "Konferans Ligi"),
-    ]
+    for ev in fikstur_listesi:
+        lg = ev.get("league") or {}
+        sl = lg.get("slug") or ""
+        if sl and sl not in lig_harita:
+            lig_harita[sl] = SLUG_TR.get(sl, lg.get("name") or sl)
 
-    def _cek(slug, ad):
+    # Avrupa kupaları fikstürde slug olmadan geldiyse yedek olarak kontrol et
+    for sl in ("uefa.champions", "uefa.europa", "uefa.europa.conf"):
+        if sl not in lig_harita:
+            lig_harita[sl] = SLUG_TR[sl]
+
+    def _kadro_cek(sl, ad):
         try:
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams/{takim_id}/roster", timeout=10)
+            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=10)
             r.raise_for_status()
-            ham = r.json().get("athletes", [])
-            if not ham:
-                return None, None
-            liste = []
-            if isinstance(ham[0], dict) and "items" in ham[0]:
-                for grup in ham:
-                    liste.extend(grup.get("items", []))
-            else:
-                liste = ham
+            liste = _kadro_ayikla(r.json().get("athletes", []))
             return (ad, liste) if liste else (None, None)
         except Exception:
             return None, None
 
-    with ThreadPoolExecutor(max_workers=3) as executor:
-        futures = [executor.submit(_cek, slug, ad) for slug, ad in avrupa_kupalari]
+    kadrolar_dict = {}
+    with ThreadPoolExecutor(max_workers=max(1, len(lig_harita))) as executor:
+        futures = [executor.submit(_kadro_cek, sl, ad) for sl, ad in lig_harita.items()]
         for future in futures:
-            kupa_adi, liste = future.result()
-            if liste:
-                return kupa_adi, liste
-    return None, []
+            ad, liste = future.result()
+            if ad and liste:
+                kadrolar_dict[ad] = liste
+
+    return bilgi, fikstur_listesi, kadrolar_dict
 
 
 def _tek_lig_maclarini_getir(lig_adi, slug, tarih_str):
@@ -454,16 +466,9 @@ def _lig_kralliklari_ham(slug):
         try:
             rr = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams/{t_id}/roster", timeout=10)
             rr.raise_for_status()
-            ham = rr.json().get("athletes", [])
+            oyuncular = _kadro_ayikla(rr.json().get("athletes", []))
         except Exception:
             return []
-
-        oyuncular = []
-        if ham and isinstance(ham[0], dict) and "items" in ham[0]:
-            for grup in ham:
-                oyuncular.extend(grup.get("items", []))
-        else:
-            oyuncular = ham
 
         sonuc = []
         for p in oyuncular:
