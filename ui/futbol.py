@@ -384,33 +384,47 @@ def _kisa_isim(ad):
     return f"{parcalar[0][0]}. {parcalar[-1]}"
 
 def _mevki_sirasi(p):
+    # ESPN'in 1-11 klasik mevki numaralarını gerçek saha (hat, sol-sağ) konumuna çevir
+    yer_harita = {
+        1:  (0,  0.0),   # Kaleci
+        3:  (1, -1.0),   # Sol Bek
+        6:  (1, -0.3),   # Sol Stoper
+        5:  (1,  0.3),   # Sağ Stoper
+        2:  (1,  1.0),   # Sağ Bek
+        4:  (2, -0.4),   # Ön Libero / Merkez Sol
+        8:  (2,  0.4),   # Merkez Orta Sağ
+        11: (3, -1.0),   # Sol Kanat
+        10: (3,  0.0),   # 10 Numara / Ofansif Orta
+        7:  (3,  1.0),   # Sağ Kanat
+        9:  (4,  0.0),   # Santrfor
+    }
+
+    try:
+        fp = int(p.get("formationPlace") or 0)
+    except Exception:
+        fp = 0
+
+    if fp in yer_harita:
+        return yer_harita[fp]
+
+    # formationPlace yoksa mevki kısaltmasından bul
     pos = p.get("position") or {}
     kis = (pos.get("abbreviation") or "").upper()
     ad = (pos.get("name") or "").lower()
 
-    # Dikey hat: 0=Kaleci, 1=Defans, 2=Ön Libero, 3=Merkez Orta, 4=Kanat / 10 No, 5=Forvet
     if kis in ("G", "GK") or "goalkeeper" in ad:
         hat = 0
-    elif kis in ("D", "DF", "CB", "CD", "CD-L", "CD-R", "LB", "RB", "LWB", "RWB", "WB", "SW") or "defender" in ad or "back" in ad:
+    elif kis in ("D", "DF", "CB", "CD", "LB", "RB", "LWB", "RWB") or "defender" in ad:
         hat = 1
-    elif kis in ("DM", "CDM", "LDM", "RDM") or "defensive midfielder" in ad:
+    elif kis in ("DM", "CDM", "CM", "M", "MF") or "midfielder" in ad:
         hat = 2
-    elif kis in ("M", "MF", "CM", "LCM", "RCM") or ad == "midfielder" or "central midfielder" in ad:
+    elif kis in ("AM", "CAM", "LW", "RW", "LM", "RM") or "winger" in ad:
         hat = 3
-    elif kis in ("AM", "CAM", "LAM", "RAM", "LM", "RM", "LW", "RW", "LF", "RF") or "attacking" in ad or "winger" in ad:
+    else:
         hat = 4
-    else:
-        hat = 5
 
-    # Yatay taraf: -1=Sol, 0=Orta, 1=Sağ
-    if kis.startswith("L") or kis.endswith("-L") or "left" in ad:
-        taraf = -1
-    elif kis.startswith("R") or kis.endswith("-R") or "right" in ad:
-        taraf = 1
-    else:
-        taraf = 0
-
-    return hat, taraf
+    taraf = -1.0 if ("left" in ad or kis.startswith("L")) else (1.0 if ("right" in ad or kis.startswith("R")) else 0.0)
+    return (hat, taraf)
 
 
 def _dizilis_satirlari(takim_obj):
@@ -418,8 +432,8 @@ def _dizilis_satirlari(takim_obj):
     if not oyuncular:
         return []
 
-    # Satırlara bölmeden önce SADECE dikey hatta göre sırala (sol/sağ burada karıştırmasın)
-    oyuncular.sort(key=lambda p: (_mevki_sirasi(p)[0], int(p.get("formationPlace") or 99)))
+    # Önce dikey hatta (Kaleci -> Defans -> Orta -> Kanat/10 -> Forvet) göre sırala
+    oyuncular.sort(key=lambda p: _mevki_sirasi(p)[0])
 
     dizilis_str = takim_obj.get("formation") or ""
     sayilar = [int(x) for x in dizilis_str.split("-") if x.isdigit()]
