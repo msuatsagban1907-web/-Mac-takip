@@ -2,11 +2,53 @@ from datetime import datetime, timezone
 import streamlit as st
 from config import TR_TZ, favorileri_kaydet
 from api.espn import (
-    avrupa_kadrosu_getir,
+    SLUG_TR,
     canli_puan_durumu_hesapla,
     mac_detaylarini_getir,
     takim_profili_getir,
 )
+
+
+def _oyuncu_istatistik_al(p):
+    if "_ozet" in p:
+        return p["_ozet"]
+    stat_map = {
+        st_item.get("name"): st_item.get("value", 0)
+        for cat in (p.get("statistics") or {}).get("splits", {}).get("categories", [])
+        for st_item in cat.get("stats", [])
+    }
+    return {
+        "appearances": int(stat_map.get("appearances") or 0),
+        "totalGoals": int(stat_map.get("totalGoals") or 0),
+        "goalAssists": int(stat_map.get("goalAssists") or 0),
+        "yellowCards": int(stat_map.get("yellowCards") or 0),
+        "redCards": int(stat_map.get("redCards") or 0),
+    }
+
+
+def _tum_kadrolari_birlestir(kadrolar_dict):
+    birlesik = {}
+    for liste in kadrolar_dict.values():
+        for p in liste:
+            anahtar = str(p.get("id") or p.get("displayName") or "")
+            if not anahtar:
+                continue
+            ozet = _oyuncu_istatistik_al(p)
+            if anahtar not in birlesik:
+                birlesik[anahtar] = {
+                    "id": p.get("id"),
+                    "displayName": p.get("displayName", "-"),
+                    "jersey": p.get("jersey", ""),
+                    "position": p.get("position") or {},
+                    "_ozet": dict(ozet),
+                }
+            else:
+                mevcut = birlesik[anahtar]
+                if not mevcut.get("jersey") and p.get("jersey"):
+                    mevcut["jersey"] = p.get("jersey")
+                for k in ozet:
+                    mevcut["_ozet"][k] += ozet[k]
+    return list(birlesik.values())
 
 
 def kadro_tablosu_ciz(kadro):
@@ -33,19 +75,15 @@ def kadro_tablosu_ciz(kadro):
             ad = p.get("displayName", "-")
             no = p.get("jersey", "")
             no_ek = f"<span style='opacity:0.55; font-size:11px; margin-right:4px;'>#{no}</span>" if no else ""
-            stat_map = {
-                st_item.get("name"): st_item.get("value", 0)
-                for cat in (p.get("statistics") or {}).get("splits", {}).get("categories", [])
-                for st_item in cat.get("stats", [])
-            }
+            ozet = _oyuncu_istatistik_al(p)
             satirlar += (
                 f"<tr>"
                 f"<td class='sol'>{no_ek}{ad}</td>"
-                f"<td class='orta' style='width:28px;'>{int(stat_map.get('appearances') or 0)}</td>"
-                f"<td class='orta' style='width:28px;'><b>{int(stat_map.get('totalGoals') or 0)}</b></td>"
-                f"<td class='orta' style='width:28px;'>{int(stat_map.get('goalAssists') or 0)}</td>"
-                f"<td class='orta' style='width:26px; color:#facc15;'>{int(stat_map.get('yellowCards') or 0)}</td>"
-                f"<td class='orta' style='width:26px; color:#ff4b4b;'>{int(stat_map.get('redCards') or 0)}</td>"
+                f"<td class='orta' style='width:28px;'>{ozet['appearances']}</td>"
+                f"<td class='orta' style='width:28px;'><b>{ozet['totalGoals']}</b></td>"
+                f"<td class='orta' style='width:28px;'>{ozet['goalAssists']}</td>"
+                f"<td class='orta' style='width:26px; color:#facc15;'>{ozet['yellowCards']}</td>"
+                f"<td class='orta' style='width:26px; color:#ff4b4b;'>{ozet['redCards']}</td>"
                 f"</tr>"
             )
         st.markdown(
@@ -179,6 +217,10 @@ def _fikstur_karti_ciz(ev, favoriler_list):
     durum_api = status_type.get("state", "pre")
     dt_tr = datetime.strptime(ev["date"][:16], "%Y-%m-%dT%H:%M").replace(tzinfo=timezone.utc).astimezone(TR_TZ)
 
+    lg = ev.get("league") or {}
+    lg_slug = lg.get("slug") or ""
+    turnuva_adi = SLUG_TR.get(lg_slug) or lg.get("name") or (ev.get("seasonType") or {}).get("name") or ""
+
     def _skor(c):
         sc = c.get("score")
         return sc.get("displayValue", "0") if isinstance(sc, dict) else (str(sc) if sc is not None else "0")
@@ -192,6 +234,8 @@ def _fikstur_karti_ciz(ev, favoriler_list):
         alt_yazi = "İY" if status_type.get("name") == "STATUS_HALFTIME" else (comp["status"].get("displayClock") or "CANLI")
 
     with st.container(border=True):
+        if turnuva_adi:
+            st.markdown(f"<div style='font-size:10.5px; opacity:0.65; margin-bottom:3px; font-weight:600;'>🏆 {turnuva_adi}</div>", unsafe_allow_html=True)
         st.markdown(
             mac_satiri_html(
                 ev_s.get("team", {}).get("displayName", ""), ev_l,
@@ -207,8 +251,7 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
         st.session_state["secilen_takim"] = None
         st.rerun()
 
-    with st.spinner("Takım bilgileri yükleniyor..."):
-        bilgi, fikstur, kadro = takim_profili_getir(takim_secim["id"])
+    bilgi, fikstur, kadrolar_dict = takim_profili_getir(takim_secim["id"])
 
     takim_adi = bilgi.get("displayName") or takim_secim["ad"]
     logos = bilgi.get("logos", [])
@@ -294,16 +337,24 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
                     _fikstur_karti_ciz(ev, favoriler_list)
 
     with tab_kadro:
-        k_lig, k_avrupa = st.tabs(["🏆 Lig", "🌍 Avrupa"])
-        with k_lig:
-            kadro_tablosu_ciz(kadro) if kadro else st.info("Bu takım için lig kadrosu bulunamadı.")
-        with k_avrupa:
-            kupa_adi, avrupa_kadro = avrupa_kadrosu_getir(takim_secim["id"])
-            if not avrupa_kadro:
-                st.info("Bu takım için bu sezon Avrupa kupası kadro istatistiği bulunamadı.")
+        if not kadrolar_dict:
+            st.info("Bu takım için kadro istatistiği bulunamadı.")
+        else:
+            secenekler = ["🌐 Tümü"] + list(kadrolar_dict.keys())
+            secilen_kadro = (
+                st.segmented_control(
+                    "Kadro Turnuva",
+                    options=secenekler,
+                    default="🌐 Tümü",
+                    label_visibility="collapsed",
+                )
+                or "🌐 Tümü"
+            )
+
+            if secilen_kadro == "🌐 Tümü":
+                kadro_tablosu_ciz(_tum_kadrolari_birlestir(kadrolar_dict))
             else:
-                st.caption(f"🏆 {kupa_adi} İstatistikleri")
-                kadro_tablosu_ciz(avrupa_kadro)
+                kadro_tablosu_ciz(kadrolar_dict[secilen_kadro])
 
 
 def _sayi_cevir(val):
@@ -331,8 +382,7 @@ def detaylari_ciz(mac, favoriler_list):
                     st.session_state["secilen_takim"] = {"id": mac["dep_id"], "ad": mac["deplasman"], "logo": mac.get("dep_logo", "")}
                     st.rerun()
 
-    with st.spinner("Maç detayları yükleniyor..."):
-        olaylar, istatistikler, kadrolar = mac_detaylarini_getir(mac["slug"], mac["id"])
+    olaylar, istatistikler, kadrolar = mac_detaylarini_getir(mac["slug"], mac["id"])
 
     tab_olay, tab_ist, tab_kadro, tab_puan = st.tabs(["⏱️ Olaylar", "📊 İstatistik", "📋 Kadro", "🏆 Canlı Puan"])
 
