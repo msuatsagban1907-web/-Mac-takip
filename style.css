@@ -28,37 +28,53 @@ header[data-testid="stHeader"] {
     border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-/* Tıklanabilir maç kartı (tüm kartın üstüne basınca detay açılır) */
-[class*="st-key-mac_kart_"] {
-    position: relative !important;
-    cursor: pointer;
+/* Ana menüdeki 3 bölümlü tıklanabilir maç kartı (Ev Profil | Maç Detay | Dep Profil) */
+[class*="st-key-mac_kart_"] [data-testid="stHorizontalBlock"] {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 3px !important;
+    padding-left: 5px !important;
 }
-[class*="st-key-mac_kart_"] [data-testid="stVerticalBlock"] {
-    gap: 0 !important;
-    position: static !important;
+[class*="_kart_live"] [data-testid="stHorizontalBlock"] { border-left: 3px solid #ff4b4b; }
+[class*="_kart_post"] [data-testid="stHorizontalBlock"] { border-left: 3px solid #666666; }
+[class*="_kart_pre"]  [data-testid="stHorizontalBlock"] { border-left: 3px solid #3498db; }
+
+[class*="st-key-mac_kart_"] [data-testid="stColumn"]:nth-child(1),
+[class*="st-key-mac_kart_"] [data-testid="stColumn"]:nth-child(5) {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
 }
-[class*="st-key-mac_kart_"] [data-testid="stElementContainer"],
-[class*="st-key-mac_kart_"] .stButton {
-    position: static !important;
+[class*="st-key-mac_kart_"] [data-testid="stColumn"]:nth-child(2),
+[class*="st-key-mac_kart_"] [data-testid="stColumn"]:nth-child(4) {
+    flex: 0 0 22px !important;
+    width: 22px !important;
+    min-width: 22px !important;
 }
-[class*="st-key-mac_kart_"] [data-testid="stElementContainer"]:has(.stButton) {
-    height: 0 !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
+[class*="st-key-mac_kart_"] [data-testid="stColumn"]:nth-child(3) {
+    flex: 0 0 62px !important;
+    width: 62px !important;
+    min-width: 62px !important;
 }
-[class*="st-key-mac_kart_"] .stButton button {
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    opacity: 0 !important;
-    z-index: 5 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: none !important;
+[class*="st-key-mac_kart_"] button[kind="tertiary"] {
+    padding: 2px 2px !important;
+    min-height: 28px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1.15 !important;
+    color: #ffffff !important;
+    white-space: pre-line !important;
 }
+[class*="st-key-mac_kart_"] [data-testid="stColumn"]:nth-child(1) button { justify-content: flex-end !important; text-align: right !important; }
+[class*="st-key-mac_kart_"] [data-testid="stColumn"]:nth-child(5) button { justify-content: flex-start !important; text-align: left !important; }
+[class*="st-key-mac_kart_"] [data-testid="stColumn"]:nth-child(3) button {
+    justify-content: center !important;
+    text-align: center !important;
+    font-weight: 800 !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    border-radius: 8px !important;
+}
+[class*="_kart_live"] [data-testid="stColumn"]:nth-child(3) button { color: #ff6b6b !important; }
 
 /* Maç Detay Ekranı — Üst Skor Kartı (daha açık lacivert-gri) */
 .st-key-mac_detay_ust {
@@ -176,6 +192,129 @@ header[data-testid="stHeader"] {
     font-weight: 700 !important;
 }
 
+/* Yeşil Futbol Sahası (İki Takım Aynı Sahada) */
+.saha-kapsayici {
+    position: relative;
+    background: repeating-linear-gradient(
+        180deg,
+        #2e7d32 0px,
+        #2e7d32 38px,
+        #358a3a 38px,
+        #358a3a 76px
+    );
+    border: 2px solid rgba(255, 255, 255, 0.75);
+    border-radius: 12px;
+    padding: 22px 6px;
+    margin-bottom: 12px;
+    overflow: hidden;
+}
+.saha-ust-etiket, .saha-alt-etiket {
+    position: absolute;
+    left: 10px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #ffffff;
+    background: rgba(0, 0, 0, 0.45);
+    padding: 2px 7px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    z-index: 2;
+}
+.saha-ust-etiket { top: 6px; }
+.saha-alt-etiket { bottom: 6px; }
+.nokta-ev { width: 8px; height: 8px; border-radius: 50%; background: #2563eb; display: inline-block; }
+.nokta-dep { width: 8px; height: 8px; border-radius: 50%; background: #dc2626; display: inline-block; }
+
+.saha-ceza-ust {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 48%;
+    height: 44px;
+    border: 2px solid rgba(255, 255, 255, 0.55);
+    border-top: none;
+}
+.saha-ceza-alt {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 48%;
+    height: 44px;
+    border: 2px solid rgba(255, 255, 255, 0.55);
+    border-bottom: none;
+}
+.saha-orta-cizgi {
+    position: relative;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.65);
+    margin: 10px -6px;
+}
+.saha-orta-daire {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 58px;
+    height: 58px;
+    border: 2px solid rgba(255, 255, 255, 0.65);
+    border-radius: 50%;
+}
+.saha-yari {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 6px 0;
+    position: relative;
+    z-index: 1;
+}
+.saha-satir {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    gap: 2px;
+}
+.saha-oyuncu {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 62px;
+}
+.saha-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    background-size: cover, 65%;
+    background-position: center top, center bottom;
+    background-repeat: no-repeat;
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.38);
+}
+.ev-renk { border-color: #3b82f6 !important; }
+.dep-renk { border-color: #ef4444 !important; }
+.saha-isim {
+    margin-top: 2px;
+    background: rgba(255, 255, 255, 0.92);
+    color: #111827;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 6px;
+    max-width: 62px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+}
+.saha-no {
+    opacity: 0.7;
+    font-weight: 800;
+}
+
 /* Üst başlık, büyüteç ve tarih çubuğu tam ekran sığdırma */
 .uygulama-baslik {
     font-size: 21px;
@@ -228,7 +367,7 @@ header[data-testid="stHeader"] {
     white-space: nowrap !important;
 }
 
-/* Maç satırı düzeni */
+/* Maç satırı düzeni (Eleme Turları & Fikstür) */
 .mac-satir {
     display: flex;
     align-items: center;
