@@ -388,16 +388,16 @@ def _mevki_sirasi(p):
     kis = (pos.get("abbreviation") or "").upper()
     ad = (pos.get("name") or "").lower()
 
-    # Dikey hat: 0=Kaleci, 1=Defans, 2=Ön Libero, 3=Orta Saha, 4=Hücum Orta/Kanat, 5=Forvet
+    # Dikey hat: 0=Kaleci, 1=Defans, 2=Ön Libero, 3=Merkez Orta, 4=Kanat / 10 No, 5=Forvet
     if kis in ("G", "GK") or "goalkeeper" in ad:
         hat = 0
     elif kis in ("D", "DF", "CB", "CD", "CD-L", "CD-R", "LB", "RB", "LWB", "RWB", "WB", "SW") or "defender" in ad or "back" in ad:
         hat = 1
     elif kis in ("DM", "CDM", "LDM", "RDM") or "defensive midfielder" in ad:
         hat = 2
-    elif kis in ("M", "MF", "CM", "LCM", "RCM", "LM", "RM") or "midfielder" in ad:
+    elif kis in ("M", "MF", "CM", "LCM", "RCM") or ad == "midfielder" or "central midfielder" in ad:
         hat = 3
-    elif kis in ("AM", "CAM", "LAM", "RAM", "LW", "RW", "LF", "RF") or "attacking" in ad or "winger" in ad:
+    elif kis in ("AM", "CAM", "LAM", "RAM", "LM", "RM", "LW", "RW", "LF", "RF") or "attacking" in ad or "winger" in ad:
         hat = 4
     else:
         hat = 5
@@ -410,7 +410,7 @@ def _mevki_sirasi(p):
     else:
         taraf = 0
 
-    return (hat, taraf, int(p.get("formationPlace") or 99))
+    return hat, taraf
 
 
 def _dizilis_satirlari(takim_obj):
@@ -418,7 +418,8 @@ def _dizilis_satirlari(takim_obj):
     if not oyuncular:
         return []
 
-    oyuncular.sort(key=_mevki_sirasi)
+    # Satırlara bölmeden önce SADECE dikey hatta göre sırala (sol/sağ burada karıştırmasın)
+    oyuncular.sort(key=lambda p: (_mevki_sirasi(p)[0], int(p.get("formationPlace") or 99)))
 
     dizilis_str = takim_obj.get("formation") or ""
     sayilar = [int(x) for x in dizilis_str.split("-") if x.isdigit()]
@@ -427,34 +428,32 @@ def _dizilis_satirlari(takim_obj):
         satirlar, idx = [], 0
         for adet in gruplar:
             satir = oyuncular[idx:idx + adet]
-            satir.sort(key=lambda p: _mevki_sirasi(p)[1])  # Her satırı soldan sağa diz
+            # Her satırı kendi içinde soldan sağa diz
+            satir.sort(key=lambda p: _mevki_sirasi(p)[1])
             satirlar.append(satir)
             idx += adet
         return satirlar
 
-    # Diziliş metni yoksa hatlara göre grupla
     hatlar = {}
     for p in oyuncular:
         h = _mevki_sirasi(p)[0]
         hatlar.setdefault(h, []).append(p)
-    return [hatlar[k] for k in sorted(hatlar.keys())]
+    sonuc = []
+    for k in sorted(hatlar.keys()):
+        satir = hatlar[k]
+        satir.sort(key=lambda p: _mevki_sirasi(p)[1])
+        sonuc.append(satir)
+    return sonuc
 
 
 def _saha_html_olustur(ev_takim, dep_takim):
     def _oyuncu_kutusu(p, sinif):
         ath = p.get("athlete") or {}
-        ath_id = str(ath.get("id") or "")
         ad = _kisa_isim(ath.get("shortName") or ath.get("displayName") or "-")
         no = p.get("jersey", "")
-
-        foto = (ath.get("headshot") or {}).get("href") or ""
-        if not foto and ath_id:
-            foto = f"https://a.espncdn.com/i/headshots/soccer/players/full/{ath_id}.png"
-
-        foto_katman = f"<div class='saha-foto' style=\"background-image:url('{foto}');\"></div>" if foto else ""
         return (
             f"<div class='saha-oyuncu'>"
-            f"<div class='saha-avatar {sinif}'><span>{no or '•'}</span>{foto_katman}</div>"
+            f"<div class='saha-avatar {sinif}'><span>{no or '•'}</span></div>"
             f"<div class='saha-isim'><span class='saha-no'>{no}</span> {ad}</div>"
             f"</div>"
         )
