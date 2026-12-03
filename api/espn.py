@@ -78,6 +78,24 @@ def _kadro_ayikla(ham):
     return ham
 
 
+@st.cache_data(ttl=3600)
+def takim_kadro_getir(slug, takim_id):
+    if not takim_id:
+        return []
+    for sl in [slug, "all"]:
+        if not sl:
+            continue
+        try:
+            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=10)
+            r.raise_for_status()
+            liste = _kadro_ayikla(r.json().get("athletes", []))
+            if liste:
+                return liste
+        except Exception:
+            continue
+    return []
+
+
 @st.cache_data(ttl=600)
 def takim_profili_getir(takim_id):
     def _bilgi():
