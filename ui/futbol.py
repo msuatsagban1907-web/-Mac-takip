@@ -377,6 +377,99 @@ def _favori_degistir(takim_adi):
     favorileri_kaydet(fav_veri)
 
 
+def _kisa_isim(ad):
+    parcalar = (ad or "").strip().split()
+    if len(parcalar) <= 1:
+        return ad or "-"
+    return f"{parcalar[0][0]}. {parcalar[-1]}"
+
+
+def _dizilis_satirlari(takim_obj):
+    oyuncular = [p for p in takim_obj.get("roster", []) if p.get("starter")]
+    if not oyuncular:
+        return []
+
+    oyuncular.sort(key=lambda p: int(p.get("formationPlace") or 99))
+
+    dizilis_str = takim_obj.get("formation") or ""
+    sayilar = [int(x) for x in dizilis_str.split("-") if x.isdigit()]
+    if sayilar and sum(sayilar) + 1 == len(oyuncular):
+        gruplar = [1] + sayilar
+        satirlar, idx = [], 0
+        for adet in gruplar:
+            satirlar.append(oyuncular[idx:idx + adet])
+            idx += adet
+        return satirlar
+
+    gk, df, mf, fw = [], [], [], []
+    for p in oyuncular:
+        pos = ((p.get("position") or {}).get("abbreviation") or "").upper()
+        if pos in ("G", "GK"):
+            gk.append(p)
+        elif pos in ("D", "DF", "CB", "LB", "RB", "WB", "LWB", "RWB"):
+            df.append(p)
+        elif pos in ("F", "FW", "ST", "CF", "LW", "RW"):
+            fw.append(p)
+        else:
+            mf.append(p)
+    return [g for g in (gk, df, mf, fw) if g]
+
+
+def _saha_html_olustur(ev_takim, dep_takim):
+    siluet_svg = (
+        "data:image/svg+xml;utf8,"
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2394a3b8'>"
+        "<path d='M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z'/>"
+        "</svg>"
+    )
+
+    def _oyuncu_kutusu(p, sinif):
+        ath = p.get("athlete") or {}
+        ath_id = str(ath.get("id") or "")
+        ad = _kisa_isim(ath.get("shortName") or ath.get("displayName") or "-")
+        no = p.get("jersey", "")
+
+        foto = (ath.get("headshot") or {}).get("href") or ""
+        if not foto and ath_id:
+            foto = f"https://a.espncdn.com/i/headshots/soccer/players/full/{ath_id}.png"
+
+        bg_stil = f"background-image: url('{foto}'), url(\"{siluet_svg}\");" if foto else f"background-image: url(\"{siluet_svg}\");"
+        return (
+            f"<div class='saha-oyuncu'>"
+            f"<div class='saha-avatar {sinif}' style=\"{bg_stil}\"></div>"
+            f"<div class='saha-isim'><span class='saha-no'>{no}</span> {ad}</div>"
+            f"</div>"
+        )
+
+    ev_satirlar = _dizilis_satirlari(ev_takim)
+    dep_satirlar = list(reversed(_dizilis_satirlari(dep_takim)))
+
+    ev_html = ""
+    for satir in ev_satirlar:
+        ev_html += "<div class='saha-satir'>" + "".join(_oyuncu_kutusu(p, "ev-renk") for p in satir) + "</div>"
+
+    dep_html = ""
+    for satir in dep_satirlar:
+        dep_html += "<div class='saha-satir'>" + "".join(_oyuncu_kutusu(p, "dep-renk") for p in satir) + "</div>"
+
+    ev_ad = (ev_takim.get("team") or {}).get("displayName", "")
+    dep_ad = (dep_takim.get("team") or {}).get("displayName", "")
+    ev_diz = ev_takim.get("formation") or ""
+    dep_diz = dep_takim.get("formation") or ""
+
+    return (
+        f"<div class='saha-kapsayici'>"
+        f"<div class='saha-ust-etiket'><span class='nokta-ev'></span> {ev_ad} {f'({ev_diz})' if ev_diz else ''}</div>"
+        f"<div class='saha-ceza-ust'></div>"
+        f"<div class='saha-yari'>{ev_html}</div>"
+        f"<div class='saha-orta-cizgi'><div class='saha-orta-daire'></div></div>"
+        f"<div class='saha-yari'>{dep_html}</div>"
+        f"<div class='saha-ceza-alt'></div>"
+        f"<div class='saha-alt-etiket'><span class='nokta-dep'></span> {dep_ad} {f'({dep_diz})' if dep_diz else ''}</div>"
+        f"</div>"
+    )
+
+
 def mac_detay_ekrani_ciz(mac, favoriler_list):
     if st.button("← Maçlara Dön", key="mac_geri_btn", use_container_width=True):
         st.session_state["secilen_mac"] = None
@@ -399,14 +492,12 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
     ev_logo_h = f"<img src='{mac.get('ev_logo', '')}' class='detay-logo'>" if mac.get("ev_logo") else ""
     dep_logo_h = f"<img src='{mac.get('dep_logo', '')}' class='detay-logo'>" if mac.get("dep_logo") else ""
 
-    # --- ÜST SKOR KARTI (ÇİZİMDEKİ DÜZEN) ---
     with st.container(key="mac_detay_ust"):
         ust_bilgi = f"🏆 {mac.get('lig', '')}"
         if mac.get("stadyum"):
             ust_bilgi += f" · 🏟️ {mac['stadyum']}"
         st.markdown(f"<div class='detay-lig-bilgi'>{ust_bilgi}</div>", unsafe_allow_html=True)
 
-        # 1. Satır: ⭐ [Ev Logo]  Skor  [Dep Logo] ⭐
         with st.container(key="detay_skor_satir"):
             c_fev, c_lev, c_skor, c_ldep, c_fdep = st.columns([1, 2, 3, 2, 1], vertical_alignment="center")
             with c_fev:
@@ -427,7 +518,6 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                 if st.button("⭐" if dep_fav else "☆", key=f"dfav_dep_{mac['id']}", type="tertiary"):
                     _favori_degistir(mac["deplasman"])
 
-        # 2. Satır: Ev İsim — Dep İsim (tıklayınca takım profiline gider)
         with st.container(key="detay_isim_satir"):
             i_ev, i_dep = st.columns(2, vertical_alignment="center")
             with i_ev:
@@ -445,8 +535,7 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                 else:
                     st.markdown(f"<div class='detay-takim-ad'>{mac['deplasman']}</div>", unsafe_allow_html=True)
 
-    # --- ALT İÇERİK ALANI (ANLIK SEKMELER, FARKLI ARKA PLAN) ---
-    olaylar, istatistikler, kadrolar = mac_detaylarini_getir(mac["slug"], mac["id"])
+    olaylar, istatistikler, kadrolar, sakatlar = mac_detaylarini_getir(mac["slug"], mac["id"])
 
     with st.container(key="mac_detay_alt"):
         tab_olay, tab_kadro, tab_ist, tab_puan = st.tabs(["⏱️ Olay", "📋 İlk 11", "📊 İstatistik", "🏆 Puan"])
@@ -487,28 +576,69 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                 st.info("Henüz gol, kart veya değişiklik yok.")
 
         with tab_kadro:
-            if not kadrolar:
+            if len(kadrolar) < 2:
                 st.info("Kadro bilgisi henüz açıklanmadı (genelde maçtan 45-60 dk önce düşer).")
             else:
-                c1, c2 = st.columns(2)
-                for col, takim in zip([c1, c2], kadrolar):
-                    with col:
-                        t_b = takim.get("team", {})
-                        logo_h = f"<img src='{t_b.get('logo', '')}' width='20' style='vertical-align:middle; margin-right:5px;'>" if t_b.get("logo") else ""
-                        st.markdown(f"{logo_h}<b>{t_b.get('displayName', '')}</b>", unsafe_allow_html=True)
-                        if takim.get("formation"):
-                            st.caption(f"Diziliş: {takim['formation']}")
-                        oyuncular = takim.get("roster", [])
-                        ilk11 = [p for p in oyuncular if p.get("starter")]
-                        yedekler = [p for p in oyuncular if not p.get("starter")]
-                        if ilk11:
-                            st.markdown("*İlk 11:*")
-                            for p in ilk11:
-                                st.write(f"`{p.get('jersey', '-')}` {(p.get('athlete') or {}).get('displayName', '')}")
-                        if yedekler:
-                            with st.expander("Yedekler"):
-                                for p in yedekler:
-                                    st.write(f"`{p.get('jersey', '-')}` {(p.get('athlete') or {}).get('displayName', '')}")
+                ev_k = next((t for t in kadrolar if t.get("homeAway") == "home"), kadrolar[0])
+                dep_k = next((t for t in kadrolar if t.get("homeAway") == "away"), kadrolar[1])
+
+                st.markdown(_saha_html_olustur(ev_k, dep_k), unsafe_allow_html=True)
+
+                ev_ad = (ev_k.get("team") or {}).get("displayName", mac["ev"])
+                dep_ad = (dep_k.get("team") or {}).get("displayName", mac["deplasman"])
+                secilen_yedek_takim = (
+                    st.segmented_control(
+                        "Yedek Takım",
+                        options=[ev_ad, dep_ad],
+                        default=ev_ad,
+                        key=f"yedek_sec_{mac['id']}",
+                        label_visibility="collapsed",
+                    )
+                    or ev_ad
+                )
+
+                aktif_k = ev_k if secilen_yedek_takim == ev_ad else dep_k
+                yedekler = [p for p in aktif_k.get("roster", []) if not p.get("starter")]
+
+                st.markdown("**🪑 Yedekler**")
+                if not yedekler:
+                    st.caption("Yedek oyuncu bilgisi bulunamadı.")
+                else:
+                    y_satir = ""
+                    for p in yedekler:
+                        ath = p.get("athlete") or {}
+                        pos = (p.get("position") or {}).get("abbreviation") or ""
+                        y_satir += (
+                            f"<tr>"
+                            f"<td class='orta' style='width:34px; opacity:0.7;'>{p.get('jersey', '-')}</td>"
+                            f"<td class='sol'><b>{ath.get('displayName', '-')}</b></td>"
+                            f"<td class='orta' style='width:42px; opacity:0.75; font-size:11px;'>{pos}</td>"
+                            f"</tr>"
+                        )
+                    st.markdown(f"<table class='veri-tablo'><tbody>{y_satir}</tbody></table>", unsafe_allow_html=True)
+
+                st.markdown("**🚑 Sakat & Eksik Oyuncular**")
+                takim_sakat = []
+                for grp in (sakatlar or []):
+                    g_ad = (grp.get("team") or {}).get("displayName", "")
+                    if g_ad == secilen_yedek_takim:
+                        takim_sakat = grp.get("injuries", [])
+                        break
+
+                if not takim_sakat:
+                    st.caption("Bildirilen sakat veya eksik oyuncu yok.")
+                else:
+                    s_satir = ""
+                    for inj in takim_sakat:
+                        ath = inj.get("athlete") or {}
+                        durum_s = inj.get("status") or (inj.get("details") or {}).get("type") or "Eksik"
+                        s_satir += (
+                            f"<tr>"
+                            f"<td class='sol'><b>{ath.get('displayName', '-')}</b></td>"
+                            f"<td class='orta' style='color:#fca5a5; font-size:11.5px;'>{durum_s}</td>"
+                            f"</tr>"
+                        )
+                    st.markdown(f"<table class='veri-tablo'><tbody>{s_satir}</tbody></table>", unsafe_allow_html=True)
 
         with tab_ist:
             if len(istatistikler) < 2:
@@ -561,15 +691,36 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
 
 def mac_karti_ciz(mac, favoriler, siralama_map=None):
     lig_sira = (siralama_map or {}).get(mac["lig"], {})
-    with st.container(border=True, key=f"mac_kart_{mac['id']}"):
-        st.markdown(
-            mac_satiri_html(
-                mac["ev"], mac.get("ev_logo", ""), mac["deplasman"], mac.get("dep_logo", ""),
-                mac["skor"], mac["saat"], favoriler, durum=mac.get("durum", "pre"),
-                ev_sira=lig_sira.get(mac["ev"]), dep_sira=lig_sira.get(mac["deplasman"]),
-            ),
-            unsafe_allow_html=True,
-        )
-        if st.button(" ", key=f"mac_ac_{mac['id']}", use_container_width=True):
-            st.session_state["secilen_mac"] = mac
-            st.rerun()
+    durum = mac.get("durum", "pre")
+    sinif = f"kart_{durum}"
+
+    ev_yildiz = "⭐ " if mac["ev"] in favoriler else ""
+    dep_yildiz = " ⭐" if mac["deplasman"] in favoriler else ""
+    ev_sira = lig_sira.get(mac["ev"])
+    dep_sira = lig_sira.get(mac["deplasman"])
+    ev_etiket = f"{ev_yildiz}({ev_sira}.) {mac['ev']}" if ev_sira else f"{ev_yildiz}{mac['ev']}"
+    dep_etiket = f"{mac['deplasman']} ({dep_sira}.){dep_yildiz}" if dep_sira else f"{mac['deplasman']}{dep_yildiz}"
+
+    ev_img = f"<img src='{mac.get('ev_logo', '')}' width='19' height='19' style='object-fit:contain; display:block;'>" if mac.get("ev_logo") else ""
+    dep_img = f"<img src='{mac.get('dep_logo', '')}' width='19' height='19' style='object-fit:contain; display:block;'>" if mac.get("dep_logo") else ""
+
+    with st.container(border=True, key=f"mac_kart_{mac['id']}_{sinif}"):
+        c_ev, c_evl, c_skor, c_depl, c_dep = st.columns([4, 1, 2, 1, 4], vertical_alignment="center")
+        with c_ev:
+            if st.button(ev_etiket, key=f"mk_ev_{mac['id']}", type="tertiary", use_container_width=True):
+                if mac.get("ev_id"):
+                    st.session_state["secilen_takim"] = {"id": mac["ev_id"], "ad": mac["ev"], "logo": mac.get("ev_logo", "")}
+                    st.rerun()
+        with c_evl:
+            st.markdown(ev_img, unsafe_allow_html=True)
+        with c_skor:
+            if st.button(f"{mac['skor']}\n{mac['saat']}", key=f"mk_sk_{mac['id']}", type="tertiary", use_container_width=True):
+                st.session_state["secilen_mac"] = mac
+                st.rerun()
+        with c_depl:
+            st.markdown(dep_img, unsafe_allow_html=True)
+        with c_dep:
+            if st.button(dep_etiket, key=f"mk_dep_{mac['id']}", type="tertiary", use_container_width=True):
+                if mac.get("dep_id"):
+                    st.session_state["secilen_takim"] = {"id": mac["dep_id"], "ad": mac["deplasman"], "logo": mac.get("dep_logo", "")}
+                    st.rerun()
