@@ -233,14 +233,19 @@ def _mac_detaylari_ham(slug, event_id):
     r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/summary", params={"event": event_id}, timeout=15)
     r.raise_for_status()
     veri = r.json()
-    return veri.get("keyEvents", []), veri.get("boxscore", {}).get("teams", []), veri.get("rosters", [])
+    return (
+        veri.get("keyEvents", []),
+        veri.get("boxscore", {}).get("teams", []),
+        veri.get("rosters", []),
+        veri.get("injuries", []),
+    )
 
 
 def mac_detaylarini_getir(slug, event_id):
     try:
         return _mac_detaylari_ham(slug, event_id)
     except Exception:
-        return [], [], []
+        return [], [], [], []
 
 
 @st.cache_data(ttl=3600)
