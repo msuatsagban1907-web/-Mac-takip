@@ -14,6 +14,7 @@ from api.espn import (
 from ui.f1 import f1_sekmesini_ciz
 from ui.futbol import (
     krallik_tablosu_ciz,
+    mac_detay_ekrani_ciz,
     mac_karti_ciz,
     mac_satiri_html,
     puan_tablosu_ciz,
@@ -54,6 +55,7 @@ st.session_state.setdefault("favoriler", favorileri_yukle())
 st.session_state.setdefault("secilen_tarih", bugun_tr)
 st.session_state.setdefault("arama_acik", False)
 st.session_state.setdefault("secilen_takim", None)
+st.session_state.setdefault("secilen_mac", None)
 cookie_baslat()
 
 # --- AÇILIŞ EKRANI ---
@@ -141,6 +143,15 @@ with st.sidebar:
     st.header("Filtreler")
     secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
 
+# --- TAKIM PROFİLİ VEYA MAÇ DETAY EKRANI ---
+if st.session_state["secilen_takim"]:
+    takim_profilini_ciz(st.session_state["secilen_takim"], favoriler["futbol"])
+    st.stop()
+
+if st.session_state["secilen_mac"]:
+    mac_detay_ekrani_ciz(st.session_state["secilen_mac"], favoriler["futbol"])
+    st.stop()
+
 # --- ÜST BAŞLIK & SAĞ ÜST BÜYÜTEÇ ---
 with st.container(key="ust_bar"):
     baslik_col, ara_col = st.columns([5, 1], vertical_alignment="center")
@@ -153,11 +164,7 @@ with st.container(key="ust_bar"):
                 st.session_state["secilen_takim"] = None
             st.rerun()
 
-# --- TAKIM PROFİLİ VEYA ANLIK ARAMA PANELİ ---
-if st.session_state["secilen_takim"]:
-    takim_profilini_ciz(st.session_state["secilen_takim"], favoriler["futbol"])
-    st.stop()
-
+# --- ANLIK ARAMA PANELİ ---
 if st.session_state["arama_acik"]:
     with st.container(border=True):
         tum_takimlar = tum_takimlari_getir()
