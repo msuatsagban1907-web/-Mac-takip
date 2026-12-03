@@ -5,6 +5,7 @@ from api.espn import (
     SLUG_TR,
     canli_puan_durumu_hesapla,
     mac_detaylarini_getir,
+    takim_kadro_getir,
     takim_profili_getir,
 )
 
@@ -383,6 +384,7 @@ def _kisa_isim(ad):
         return ad or "-"
     return f"{parcalar[0][0]}. {parcalar[-1]}"
 
+
 def _mevki_sirasi(p):
     # ESPN'in 1-11 klasik mevki numaralarını gerçek saha (hat, sol-sağ) konumuna çevir
     yer_harita = {
@@ -407,7 +409,6 @@ def _mevki_sirasi(p):
     if fp in yer_harita:
         return yer_harita[fp]
 
-    # formationPlace yoksa mevki kısaltmasından bul
     pos = p.get("position") or {}
     kis = (pos.get("abbreviation") or "").upper()
     ad = (pos.get("name") or "").lower()
@@ -432,7 +433,6 @@ def _dizilis_satirlari(takim_obj):
     if not oyuncular:
         return []
 
-    # Önce dikey hatta (Kaleci -> Defans -> Orta -> Kanat/10 -> Forvet) göre sırala
     oyuncular.sort(key=lambda p: _mevki_sirasi(p)[0])
 
     dizilis_str = takim_obj.get("formation") or ""
@@ -442,7 +442,6 @@ def _dizilis_satirlari(takim_obj):
         satirlar, idx = [], 0
         for adet in gruplar:
             satir = oyuncular[idx:idx + adet]
-            # Her satırı kendi içinde soldan sağa diz
             satir.sort(key=lambda p: _mevki_sirasi(p)[1])
             satirlar.append(satir)
             idx += adet
@@ -471,36 +470,6 @@ def _saha_html_olustur(ev_takim, dep_takim):
             f"<div class='saha-isim'><span class='saha-no'>{no}</span> {ad}</div>"
             f"</div>"
         )
-
-    ev_satirlar = _dizilis_satirlari(ev_takim)
-    dep_satirlar = list(reversed(_dizilis_satirlari(dep_takim)))
-
-    ev_html = ""
-    for satir in ev_satirlar:
-        ev_html += "<div class='saha-satir'>" + "".join(_oyuncu_kutusu(p, "ev-renk") for p in satir) + "</div>"
-
-    dep_html = ""
-    for satir in dep_satirlar:
-        dep_html += "<div class='saha-satir'>" + "".join(_oyuncu_kutusu(p, "dep-renk") for p in satir) + "</div>"
-
-    ev_ad = (ev_takim.get("team") or {}).get("displayName", "")
-    dep_ad = (dep_takim.get("team") or {}).get("displayName", "")
-    ev_diz = ev_takim.get("formation") or ""
-    dep_diz = dep_takim.get("formation") or ""
-
-    return (
-        f"<div class='saha-kapsayici'>"
-        f"<div class='saha-ust-etiket'><span class='nokta-ev'></span> {ev_ad} {f'({ev_diz})' if ev_diz else ''}</div>"
-        f"<div class='saha-ceza-ust'></div>"
-        f"<div class='saha-yari'>{ev_html}</div>"
-        f"<div class='saha-orta-cizgi'><div class='saha-orta-daire'></div></div>"
-        f"<div class='saha-yari'>{dep_html}</div>"
-        f"<div class='saha-ceza-alt'></div>"
-        f"<div class='saha-alt-etiket'><span class='nokta-dep'></span> {dep_ad} {f'({dep_diz})' if dep_diz else ''}</div>"
-        f"</div>"
-    )
-
-    
 
     ev_satirlar = _dizilis_satirlari(ev_takim)
     dep_satirlar = list(reversed(_dizilis_satirlari(dep_takim)))
@@ -610,12 +579,16 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                 katilimcilar = [p.get("athlete", {}).get("displayName", "") for p in ev.get("participants", []) if p.get("athlete")]
                 oyuncu, ikinci = (katilimcilar[0] if katilimcilar else ""), (katilimcilar[1] if len(katilimcilar) > 1 else "")
 
+                gol_mu = False
                 if "own goal" in tip:
                     metin = f"⚽ <b>{oyuncu}</b> <i>(Kendi Kalesine)</i>"
+                    gol_mu = True
                 elif ("penalty" in tip and "goal" in tip) or "penalty - scored" in tip:
                     metin = f"⚽ <b>{oyuncu}</b> <i>(Penaltı)</i>"
+                    gol_mu = True
                 elif "goal" in tip:
                     metin = f"⚽ <b>{oyuncu}</b>" + (f" <i>(Asist: {ikinci})</i>" if ikinci else "")
+                    gol_mu = True
                 elif "red card" in tip:
                     metin = f"🟥 <b>{oyuncu}</b>"
                 elif "yellow card" in tip:
@@ -627,10 +600,25 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
 
                 gosterilen = True
                 ev_mi = takim == mac["ev"]
+
+                if gol_mu:
+                    kutu_stil = (
+                        "background: linear-gradient(135deg, rgba(22, 163, 74, 0.42), rgba(21, 128, 61, 0.30)); "
+                        "border: 1px solid rgba(74, 222, 128, 0.65); "
+                        "color: #ffffff; "
+                        "box-shadow: 0 2px 10px rgba(22, 163, 74, 0.22);"
+                    )
+                    dk_renk = "#86efac"
+                    takim_renk = "#dcfce7"
+                else:
+                    kutu_stil = "background: rgba(255,255,255,0.08); color: #f8fafc;"
+                    dk_renk = "#ff6b6b"
+                    takim_renk = "#cbd5e1"
+
                 st.markdown(
                     f"<div style='display:flex; justify-content:{'flex-start' if ev_mi else 'flex-end'}; margin:6px 0;'>"
-                    f"<div style='text-align:{'left' if ev_mi else 'right'}; font-size:13px; background:rgba(255,255,255,0.08); padding:6px 10px; border-radius:9px; max-width:88%; color:#f8fafc;'>"
-                    f"<span style='color:#ff6b6b; font-weight:700;'>{dk_str}</span> · <span style='color:#cbd5e1; font-size:11px;'>{takim}</span><br>{metin}</div></div>",
+                    f"<div style='text-align:{'left' if ev_mi else 'right'}; font-size:13px; padding:7px 11px; border-radius:10px; max-width:88%; {kutu_stil}'>"
+                    f"<span style='color:{dk_renk}; font-weight:800;'>{dk_str}</span> · <span style='color:{takim_renk}; font-size:11px;'>{takim}</span><br>{metin}</div></div>",
                     unsafe_allow_html=True,
                 )
             if not gosterilen:
@@ -659,6 +647,7 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                 )
 
                 aktif_k = ev_k if secilen_yedek_takim == ev_ad else dep_k
+                aktif_id = str((aktif_k.get("team") or {}).get("id") or (mac.get("ev_id") if secilen_yedek_takim == ev_ad else mac.get("dep_id")) or "")
                 yedekler = [p for p in aktif_k.get("roster", []) if not p.get("starter")]
 
                 st.markdown("**🪑 Yedekler**")
@@ -678,7 +667,7 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                         )
                     st.markdown(f"<table class='veri-tablo'><tbody>{y_satir}</tbody></table>", unsafe_allow_html=True)
 
-                st.markdown("**🚑 Sakat & Eksik Oyuncular**")
+                # Sakat & Eksik / Maç Kadrosunda Olmayanlar
                 takim_sakat = []
                 for grp in (sakatlar or []):
                     g_ad = (grp.get("team") or {}).get("displayName", "")
@@ -686,9 +675,8 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                         takim_sakat = grp.get("injuries", [])
                         break
 
-                if not takim_sakat:
-                    st.caption("Bildirilen sakat veya eksik oyuncu yok.")
-                else:
+                if takim_sakat:
+                    st.markdown("**🚑 Sakat & Eksik Oyuncular**")
                     s_satir = ""
                     for inj in takim_sakat:
                         ath = inj.get("athlete") or {}
@@ -700,6 +688,32 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                             f"</tr>"
                         )
                     st.markdown(f"<table class='veri-tablo'><tbody>{s_satir}</tbody></table>", unsafe_allow_html=True)
+                else:
+                    st.markdown("**🚫 Maç Kadrosunda Olmayanlar**")
+                    sezon_kadro = takim_kadro_getir(mac["slug"], aktif_id)
+                    mactaki_idler = {str((p.get("athlete") or {}).get("id") or "") for p in aktif_k.get("roster", [])}
+                    mactaki_adlar = {((p.get("athlete") or {}).get("displayName") or "").lower() for p in aktif_k.get("roster", [])}
+
+                    eksikler = [
+                        p for p in sezon_kadro
+                        if str(p.get("id") or "") not in mactaki_idler
+                        and (p.get("displayName") or "").lower() not in mactaki_adlar
+                    ]
+
+                    if not eksikler:
+                        st.caption("Kadro dışı veya eksik oyuncu bulunamadı.")
+                    else:
+                        e_satir = ""
+                        for p in eksikler:
+                            pos = (p.get("position") or {}).get("abbreviation") or ""
+                            e_satir += (
+                                f"<tr>"
+                                f"<td class='orta' style='width:34px; opacity:0.65;'>{p.get('jersey', '-')}</td>"
+                                f"<td class='sol'><b>{p.get('displayName', '-')}</b></td>"
+                                f"<td class='orta' style='width:42px; color:#fca5a5; font-size:11px;'>{pos}</td>"
+                                f"</tr>"
+                            )
+                        st.markdown(f"<table class='veri-tablo'><tbody>{e_satir}</tbody></table>", unsafe_allow_html=True)
 
         with tab_ist:
             if len(istatistikler) < 2:
