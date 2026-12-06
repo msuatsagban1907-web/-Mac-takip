@@ -43,18 +43,7 @@ if "t" in st.query_params:
         st.session_state["secilen_tarih"] = datetime.strptime(st.query_params["t"], "%Y-%m-%d").date()
     except Exception:
         pass
-    st.query_params.clear()
-    st.rerun()
-
-# --- URL TAKIM PROFİLİ PARAMETRESİ ---
-if "takim_id" in st.query_params:
-    st.session_state["acilis_gosterildi"] = True
-    st.session_state["secilen_takim"] = {
-        "id": st.query_params["takim_id"],
-        "ad": st.query_params.get("takim_ad", ""),
-        "logo": "",
-    }
-    st.query_params.clear()
+    del st.query_params["t"]
     st.rerun()
 
 # --- STATE BAŞLATMA (TR SAAT DİLİMİ + COOKIE) ---
@@ -64,7 +53,6 @@ st.session_state.setdefault("secilen_tarih", bugun_tr)
 st.session_state.setdefault("arama_acik", False)
 st.session_state.setdefault("secilen_takim", None)
 st.session_state.setdefault("secilen_mac", None)
-st.session_state.setdefault("secilen_lig", None)
 cookie_baslat()
 
 # --- HIZLANDIRILMIŞ AÇILIŞ EKRANI ---
@@ -102,17 +90,22 @@ def _lig_baslik_butonu(lig_adi, key_ek, kucuk=False):
     sinif = "lig_btn_kucuk" if kucuk else "lig_btn_buyuk"
     with st.container(key=f"{sinif}_{key_ek}"):
         if st.button(f"{lig_adi} ›", key=f"lb_{key_ek}", type="tertiary"):
-            st.session_state["secilen_lig"] = lig_adi
+            st.query_params["lig"] = lig_adi
             st.rerun()
 
 
 # --- LİG DETAY (PUAN DURUMU + KRALLIK + AVRUPA ELEME) ---
 def lig_detay_ekrani_ciz(lig_adi, sezon, favoriler_futbol):
-    if st.button("← Maçlara Dön", key="lig_geri_btn", use_container_width=True):
-        st.session_state["secilen_lig"] = None
-        st.rerun()
+    with st.container(key="geri_bar_lig"):
+        c_geri, c_baslik = st.columns([1, 8], vertical_alignment="center")
+        with c_geri:
+            if st.button("←", key="lig_geri_btn", type="tertiary"):
+                if "lig" in st.query_params:
+                    del st.query_params["lig"]
+                st.rerun()
+        with c_baslik:
+            st.markdown(f"<div class='geri-bar-baslik'>🏆 {lig_adi}</div>", unsafe_allow_html=True)
 
-    st.subheader(f"🏆 {lig_adi}")
     slug = LIGLER[lig_adi]
     avrupa_mi = slug in ("uefa.champions", "uefa.europa", "uefa.europa.conf")
 
@@ -221,17 +214,22 @@ with st.sidebar:
     st.header("Filtreler")
     secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
 
-# --- TAKIM PROFİLİ, MAÇ DETAY VEYA LİG PUAN DURUMU ---
-if st.session_state["secilen_takim"]:
-    takim_profilini_ciz(st.session_state["secilen_takim"], favoriler["futbol"])
+# --- URL TABANLI GERİ DÖNÜŞ & EKRAN YÖNLENDİRME (iOS Kaydır / Android Geri) ---
+if "takim" in st.query_params:
+    t_id = st.query_params["takim"]
+    mevcut_t = st.session_state.get("secilen_takim")
+    if not mevcut_t or str(mevcut_t.get("id")) != str(t_id):
+        mevcut_t = {"id": t_id, "ad": st.query_params.get("takim_ad", ""), "logo": ""}
+        st.session_state["secilen_takim"] = mevcut_t
+    takim_profilini_ciz(mevcut_t, favoriler["futbol"])
     st.stop()
 
-if st.session_state["secilen_mac"]:
+if "mac" in st.query_params and st.session_state.get("secilen_mac"):
     mac_detay_ekrani_ciz(st.session_state["secilen_mac"], favoriler["futbol"])
     st.stop()
 
-if st.session_state["secilen_lig"]:
-    lig_detay_ekrani_ciz(st.session_state["secilen_lig"], sezon, favoriler["futbol"])
+if "lig" in st.query_params and st.query_params["lig"] in LIGLER:
+    lig_detay_ekrani_ciz(st.query_params["lig"], sezon, favoriler["futbol"])
     st.stop()
 
 # --- ÜST BAŞLIK & SAĞ ÜST BÜYÜTEÇ ---
@@ -242,25 +240,35 @@ with st.container(key="ust_bar"):
     with ara_col:
         if st.button("🔍", key="arama_btn", use_container_width=True):
             st.session_state["arama_acik"] = not st.session_state["arama_acik"]
-            if not st.session_state["arama_acik"]:
-                st.session_state["secilen_takim"] = None
             st.rerun()
 
-# --- ANLIK ARAMA PANELİ ---
+# --- ANLIK ARAMA PANELİ (LİGLER + TAKIMLAR) ---
 if st.session_state["arama_acik"]:
     with st.container(border=True):
         tum_takimlar = tum_takimlari_getir()
+        arama_secenekleri = [
+            {"tip": "lig", "ad": lig_adi, "alt": "Lig · Puan Durumu"}
+            for lig_adi in LIGLER.keys()
+        ] + [
+            {"tip": "takim", **t}
+            for t in tum_takimlar
+        ]
         secilen = st.selectbox(
-            "Takım ara",
-            options=tum_takimlar,
+            "Lig veya takım ara",
+            options=arama_secenekleri,
             index=None,
-            format_func=lambda t: f"{t['ad']} ({t['alt']})",
-            placeholder="Takım yaz... (Örn: Fenerbahçe, Arsenal)",
+            format_func=lambda x: f"🏆 {x['ad']} ({x['alt']})" if x["tip"] == "lig" else f"⚽ {x['ad']} ({x['alt']})",
+            placeholder="Lig veya takım yaz... (Örn: Süper Lig, Fenerbahçe)",
             label_visibility="collapsed",
         )
         if secilen:
-            st.session_state["secilen_takim"] = secilen
             st.session_state["arama_acik"] = False
+            if secilen["tip"] == "lig":
+                st.query_params["lig"] = secilen["ad"]
+            else:
+                st.session_state["secilen_takim"] = secilen
+                st.query_params["takim"] = str(secilen["id"])
+                st.query_params["takim_ad"] = secilen["ad"]
             st.rerun()
 
 # --- YATAY TARİH ÇUBUĞU + HIZLI TAKVİM ---
