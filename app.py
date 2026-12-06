@@ -2,6 +2,7 @@ import base64
 import os
 from datetime import datetime, timedelta
 import streamlit as st
+import streamlit.components.v1 as components
 from config import LIGLER, TR_TZ, cookie_baslat, favorileri_kaydet, favorileri_yukle
 from api.espn import (
     canli_puan_durumu_hesapla,
@@ -53,6 +54,7 @@ st.session_state.setdefault("secilen_tarih", bugun_tr)
 st.session_state.setdefault("arama_acik", False)
 st.session_state.setdefault("secilen_takim", None)
 st.session_state.setdefault("secilen_mac", None)
+st.session_state.setdefault("secilen_lig", None)
 cookie_baslat()
 
 # --- HIZLANDIRILMIŞ AÇILIŞ EKRANI ---
@@ -86,11 +88,35 @@ if "acilis_gosterildi" not in st.session_state:
         )
 
 
+def _geri_kaydirma_bagla():
+    components.html(
+        """
+        <script>
+        try {
+            const w = window.parent;
+            if (!w.history.state || !w.history.state.sahaPistAlt) {
+                w.history.pushState({ sahaPistAlt: true }, "");
+            }
+            if (w._sahaPistPop) {
+                w.removeEventListener("popstate", w._sahaPistPop);
+            }
+            w._sahaPistPop = function () {
+                const btn = w.document.querySelector('[class*="st-key-geri_bar_"] button');
+                if (btn) btn.click();
+            };
+            w.addEventListener("popstate", w._sahaPistPop);
+        } catch (e) {}
+        </script>
+        """,
+        height=0,
+    )
+
+
 def _lig_baslik_butonu(lig_adi, key_ek, kucuk=False):
     sinif = "lig_btn_kucuk" if kucuk else "lig_btn_buyuk"
     with st.container(key=f"{sinif}_{key_ek}"):
         if st.button(f"{lig_adi} ›", key=f"lb_{key_ek}", type="tertiary"):
-            st.query_params["lig"] = lig_adi
+            st.session_state["secilen_lig"] = lig_adi
             st.rerun()
 
 
@@ -100,8 +126,7 @@ def lig_detay_ekrani_ciz(lig_adi, sezon, favoriler_futbol):
         c_geri, c_baslik = st.columns([1, 8], vertical_alignment="center")
         with c_geri:
             if st.button("←", key="lig_geri_btn", type="tertiary"):
-                if "lig" in st.query_params:
-                    del st.query_params["lig"]
+                st.session_state["secilen_lig"] = None
                 st.rerun()
         with c_baslik:
             st.markdown(f"<div class='geri-bar-baslik'>🏆 {lig_adi}</div>", unsafe_allow_html=True)
@@ -214,22 +239,20 @@ with st.sidebar:
     st.header("Filtreler")
     secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
 
-# --- URL TABANLI GERİ DÖNÜŞ & EKRAN YÖNLENDİRME (iOS Kaydır / Android Geri) ---
-if "takim" in st.query_params:
-    t_id = st.query_params["takim"]
-    mevcut_t = st.session_state.get("secilen_takim")
-    if not mevcut_t or str(mevcut_t.get("id")) != str(t_id):
-        mevcut_t = {"id": t_id, "ad": "", "logo": ""}
-        st.session_state["secilen_takim"] = mevcut_t
-    takim_profilini_ciz(mevcut_t, favoriler["futbol"])
+# --- ALT EKRAN YÖNLENDİRME (Tek Kaydırma ile Geri Dönüş) ---
+if st.session_state.get("secilen_takim"):
+    _geri_kaydirma_bagla()
+    takim_profilini_ciz(st.session_state["secilen_takim"], favoriler["futbol"])
     st.stop()
 
-if "mac" in st.query_params and st.session_state.get("secilen_mac"):
+if st.session_state.get("secilen_mac"):
+    _geri_kaydirma_bagla()
     mac_detay_ekrani_ciz(st.session_state["secilen_mac"], favoriler["futbol"])
     st.stop()
 
-if "lig" in st.query_params and st.query_params["lig"] in LIGLER:
-    lig_detay_ekrani_ciz(st.query_params["lig"], sezon, favoriler["futbol"])
+if st.session_state.get("secilen_lig"):
+    _geri_kaydirma_bagla()
+    lig_detay_ekrani_ciz(st.session_state["secilen_lig"], sezon, favoriler["futbol"])
     st.stop()
 
 # --- ÜST BAŞLIK & SAĞ ÜST BÜYÜTEÇ ---
@@ -264,10 +287,9 @@ if st.session_state["arama_acik"]:
         if secilen:
             st.session_state["arama_acik"] = False
             if secilen["tip"] == "lig":
-                st.query_params["lig"] = secilen["ad"]
+                st.session_state["secilen_lig"] = secilen["ad"]
             else:
                 st.session_state["secilen_takim"] = secilen
-                st.query_params["takim"] = str(secilen["id"])
             st.rerun()
 
 # --- YATAY TARİH ÇUBUĞU + HIZLI TAKVİM ---
