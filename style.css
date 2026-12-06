@@ -559,3 +559,71 @@ header[data-testid="stHeader"] {
 .pt-hucre { font-size: 13px; color: #ffffff; line-height: 1.2; }
 .pt-baslik.orta, .pt-hucre.orta { text-align: center; }
 .pt-baslik.sol, .pt-hucre.sol { text-align: left; }
+
+/* --- 1. ÜST ARAMA BUTONU: SAYDAM ARKA PLAN --- */
+.st-key-ust_bar button {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    font-size: 20px !important;
+}
+.st-key-ust_bar button:hover,
+.st-key-ust_bar button:active,
+.st-key-ust_bar button:focus {
+    background: rgba(255, 255, 255, 0.08) !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 10px !important;
+}
+
+/* --- 2. TARİH ÇUBUĞU: TAM GENİŞLİK --- */
+.st-key-tarih_bar [data-testid="stColumn"]:first-child > div,
+.st-key-tarih_bar [data-testid="stElementContainer"],
+.st-key-tarih_bar [data-testid="stButtonGroup"],
+.st-key-tarih_bar [data-baseweb="button-group"] {
+    width: 100% !important;
+    max-width: 100% !important;
+}
+.st-key-tarih_bar [data-testid="stButtonGroup"] > div {
+    width: 100% !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+}
+.st-key-tarih_bar [data-testid="stButtonGroup"] button {
+    flex: 1 1 0% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 6px 2px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+/* --- 3. MAÇ KARTLARI: DAHA AÇIK TON & KONTRASTLI YAZILAR --- */
+[class*="st-key-mac_kart_"] {
+    background: linear-gradient(135deg, #1b2538 0%, #233047 100%) !important;
+    border: 1px solid rgba(148, 163, 184, 0.22) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22) !important;
+    transition: transform 0.12s ease, opacity 0.12s ease;
+}
+[class*="st-key-mac_kart_"]:active {
+    opacity: 0.85;
+}
+[class*="st-key-mac_kart_"] [data-testid="stVerticalBlockBorderWrapper"] {
+    background: transparent !important;
+    border: none !important;
+}
+[class*="st-key-mac_kart_"] button[kind="tertiary"] {
+    color: #f8fafc !important;
+}
+[class*="st-key-mac_kart_"] [data-testid="stColumn"]:nth-child(3) button {
+    background: rgba(11, 15, 25, 0.55) !important;
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    color: #e2e8f0 !important;
+    border-radius: 8px !important;
+}
+[class*="_kart_live"] [data-testid="stColumn"]:nth-child(3) button {
+    background: rgba(255, 75, 75, 0.16) !important;
+    border-color: rgba(255, 75, 75, 0.35) !important;
+    color: #ff6b6b !important;
+}
