@@ -172,7 +172,6 @@ def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
                                 "ad": takim_adi,
                                 "logo": logo,
                             }
-                            st.query_params["takim"] = str(takim_id)
                             st.rerun()
                     else:
                         st.markdown(f"<div class='pt-hucre sol'>{yildiz}{takim_adi}</div>", unsafe_allow_html=True)
@@ -252,8 +251,6 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
     with st.container(key="geri_bar_takim"):
         if st.button("←", key="takim_geri_btn", type="tertiary"):
             st.session_state["secilen_takim"] = None
-            if "takim" in st.query_params:
-                del st.query_params["takim"]
             st.rerun()
 
     bilgi, fikstur, kadrolar_dict = takim_profili_getir(takim_secim["id"])
@@ -507,8 +504,6 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
     with st.container(key="geri_bar_mac"):
         if st.button("←", key="mac_geri_btn", type="tertiary"):
             st.session_state["secilen_mac"] = None
-            if "mac" in st.query_params:
-                del st.query_params["mac"]
             st.rerun()
 
     ev_fav = mac["ev"] in favoriler_list
@@ -560,7 +555,6 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                 if mac.get("ev_id"):
                     if st.button(mac["ev"], key=f"d_ev_btn_{mac['id']}", type="tertiary", use_container_width=True):
                         st.session_state["secilen_takim"] = {"id": mac["ev_id"], "ad": mac["ev"], "logo": mac.get("ev_logo", "")}
-                        st.query_params["takim"] = str(mac["ev_id"])
                         st.rerun()
                 else:
                     st.markdown(f"<div class='detay-takim-ad'>{mac['ev']}</div>", unsafe_allow_html=True)
@@ -568,7 +562,6 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                 if mac.get("dep_id"):
                     if st.button(mac["deplasman"], key=f"d_dep_btn_{mac['id']}", type="tertiary", use_container_width=True):
                         st.session_state["secilen_takim"] = {"id": mac["dep_id"], "ad": mac["deplasman"], "logo": mac.get("dep_logo", "")}
-                        st.query_params["takim"] = str(mac["dep_id"])
                         st.rerun()
                 else:
                     st.markdown(f"<div class='detay-takim-ad'>{mac['deplasman']}</div>", unsafe_allow_html=True)
@@ -792,14 +785,12 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
             if st.button(ev_etiket, key=f"mk_ev_{mac['id']}", type="tertiary", use_container_width=True):
                 if mac.get("ev_id"):
                     st.session_state["secilen_takim"] = {"id": mac["ev_id"], "ad": mac["ev"], "logo": mac.get("ev_logo", "")}
-                    st.query_params["takim"] = str(mac["ev_id"])
                     st.rerun()
         with c_evl:
             st.markdown(ev_img, unsafe_allow_html=True)
         with c_skor:
             if st.button(f"{mac['skor']}  \n{mac['saat']}", key=f"mk_sk_{mac['id']}", type="tertiary", use_container_width=True):
                 st.session_state["secilen_mac"] = mac
-                st.query_params["mac"] = str(mac["id"])
                 st.rerun()
         with c_depl:
             st.markdown(dep_img, unsafe_allow_html=True)
@@ -807,5 +798,4 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
             if st.button(dep_etiket, key=f"mk_dep_{mac['id']}", type="tertiary", use_container_width=True):
                 if mac.get("dep_id"):
                     st.session_state["secilen_takim"] = {"id": mac["dep_id"], "ad": mac["deplasman"], "logo": mac.get("dep_logo", "")}
-                    st.query_params["takim"] = str(mac["dep_id"])
                     st.rerun()
