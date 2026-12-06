@@ -173,7 +173,6 @@ def puan_tablosu_ciz(puan_listesi, slug, favoriler_list, vurgulu_takimlar=None):
                                 "logo": logo,
                             }
                             st.query_params["takim"] = str(takim_id)
-                            st.query_params["takim_ad"] = takim_adi
                             st.rerun()
                     else:
                         st.markdown(f"<div class='pt-hucre sol'>{yildiz}{takim_adi}</div>", unsafe_allow_html=True)
@@ -253,9 +252,8 @@ def takim_profilini_ciz(takim_secim, favoriler_list):
     with st.container(key="geri_bar_takim"):
         if st.button("←", key="takim_geri_btn", type="tertiary"):
             st.session_state["secilen_takim"] = None
-            for k in ("takim", "takim_ad"):
-                if k in st.query_params:
-                    del st.query_params[k]
+            if "takim" in st.query_params:
+                del st.query_params["takim"]
             st.rerun()
 
     bilgi, fikstur, kadrolar_dict = takim_profili_getir(takim_secim["id"])
@@ -392,19 +390,18 @@ def _kisa_isim(ad):
 
 
 def _mevki_sirasi(p):
-    # ESPN'in 1-11 klasik mevki numaralarını gerçek saha (hat, sol-sağ) konumuna çevir
     yer_harita = {
-        1:  (0,  0.0),   # Kaleci
-        3:  (1, -1.0),   # Sol Bek
-        6:  (1, -0.3),   # Sol Stoper
-        5:  (1,  0.3),   # Sağ Stoper
-        2:  (1,  1.0),   # Sağ Bek
-        4:  (2, -0.4),   # Ön Libero / Merkez Sol
-        8:  (2,  0.4),   # Merkez Orta Sağ
-        11: (3, -1.0),   # Sol Kanat
-        10: (3,  0.0),   # 10 Numara / Ofansif Orta
-        7:  (3,  1.0),   # Sağ Kanat
-        9:  (4,  0.0),   # Santrfor
+        1:  (0,  0.0),
+        3:  (1, -1.0),
+        6:  (1, -0.3),
+        5:  (1,  0.3),
+        2:  (1,  1.0),
+        4:  (2, -0.4),
+        8:  (2,  0.4),
+        11: (3, -1.0),
+        10: (3,  0.0),
+        7:  (3,  1.0),
+        9:  (4,  0.0),
     }
 
     try:
@@ -564,7 +561,6 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                     if st.button(mac["ev"], key=f"d_ev_btn_{mac['id']}", type="tertiary", use_container_width=True):
                         st.session_state["secilen_takim"] = {"id": mac["ev_id"], "ad": mac["ev"], "logo": mac.get("ev_logo", "")}
                         st.query_params["takim"] = str(mac["ev_id"])
-                        st.query_params["takim_ad"] = mac["ev"]
                         st.rerun()
                 else:
                     st.markdown(f"<div class='detay-takim-ad'>{mac['ev']}</div>", unsafe_allow_html=True)
@@ -573,7 +569,6 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                     if st.button(mac["deplasman"], key=f"d_dep_btn_{mac['id']}", type="tertiary", use_container_width=True):
                         st.session_state["secilen_takim"] = {"id": mac["dep_id"], "ad": mac["deplasman"], "logo": mac.get("dep_logo", "")}
                         st.query_params["takim"] = str(mac["dep_id"])
-                        st.query_params["takim_ad"] = mac["deplasman"]
                         st.rerun()
                 else:
                     st.markdown(f"<div class='detay-takim-ad'>{mac['deplasman']}</div>", unsafe_allow_html=True)
@@ -680,7 +675,6 @@ def mac_detay_ekrani_ciz(mac, favoriler_list):
                         )
                     st.markdown(f"<table class='veri-tablo'><tbody>{y_satir}</tbody></table>", unsafe_allow_html=True)
 
-                # Sakat & Eksik / Maç Kadrosunda Olmayanlar
                 takim_sakat = []
                 for grp in (sakatlar or []):
                     g_ad = (grp.get("team") or {}).get("displayName", "")
@@ -799,7 +793,6 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
                 if mac.get("ev_id"):
                     st.session_state["secilen_takim"] = {"id": mac["ev_id"], "ad": mac["ev"], "logo": mac.get("ev_logo", "")}
                     st.query_params["takim"] = str(mac["ev_id"])
-                    st.query_params["takim_ad"] = mac["ev"]
                     st.rerun()
         with c_evl:
             st.markdown(ev_img, unsafe_allow_html=True)
@@ -815,5 +808,4 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
                 if mac.get("dep_id"):
                     st.session_state["secilen_takim"] = {"id": mac["dep_id"], "ad": mac["deplasman"], "logo": mac.get("dep_logo", "")}
                     st.query_params["takim"] = str(mac["dep_id"])
-                    st.query_params["takim_ad"] = mac["deplasman"]
                     st.rerun()
