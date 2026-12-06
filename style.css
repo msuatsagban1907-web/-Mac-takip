@@ -627,3 +627,25 @@ header[data-testid="stHeader"] {
     border-color: rgba(255, 75, 75, 0.35) !important;
     color: #ff6b6b !important;
 }
+
+/* Tıklanabilir lig başlıkları (Maçların üstündeki) */
+[class*="st-key-lig_btn_kucuk_"] button[kind="tertiary"] {
+    padding: 0 !important;
+    min-height: 22px !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: #94a3b8 !important;
+    justify-content: flex-start !important;
+}
+[class*="st-key-lig_btn_buyuk_"] button[kind="tertiary"] {
+    padding: 4px 0 2px 0 !important;
+    min-height: 30px !important;
+    font-size: 19px !important;
+    font-weight: 800 !important;
+    color: #f8fafc !important;
+    justify-content: flex-start !important;
+}
+[class*="st-key-mac_kart_"] [data-testid="stColumn"]:nth-child(3) button p {
+    line-height: 1.25 !important;
+    text-align: center !important;
+}
