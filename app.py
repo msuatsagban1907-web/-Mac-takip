@@ -23,10 +23,18 @@ from ui.futbol import (
 
 st.set_page_config(page_title="Saha & Pist", page_icon="⚡", layout="centered")
 
-# --- CSS YÜKLE ---
-if os.path.exists("style.css"):
-    with open("style.css", "r", encoding="utf-8") as f:
-        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+
+@st.cache_data
+def _css_oku():
+    if os.path.exists("style.css"):
+        with open("style.css", "r", encoding="utf-8") as f:
+            return f.read()
+    return ""
+
+
+css_icerik = _css_oku()
+if css_icerik:
+    st.markdown(f"<style>{css_icerik}</style>", unsafe_allow_html=True)
 
 # --- URL TARİH PARAMETRESİ ---
 if "t" in st.query_params:
@@ -58,7 +66,7 @@ st.session_state.setdefault("secilen_takim", None)
 st.session_state.setdefault("secilen_mac", None)
 cookie_baslat()
 
-# --- AÇILIŞ EKRANI ---
+# --- HIZLANDIRILMIŞ AÇILIŞ EKRANI ---
 if "acilis_gosterildi" not in st.session_state:
     st.session_state["acilis_gosterildi"] = True
     logo_yolu, mime = None, None
@@ -77,10 +85,10 @@ if "acilis_gosterildi" not in st.session_state:
         st.markdown(
             f"""
             <style>
-                @keyframes nefes {{ 0%, 100% {{ transform: scale(1); }} 50% {{ transform: scale(1.06); }} }}
+                @keyframes nefes {{ 0%, 100% {{ transform: scale(1); }} 50% {{ transform: scale(1.05); }} }}
                 @keyframes kapat {{ 0% {{ opacity: 1; visibility: visible; }} 100% {{ opacity: 0; visibility: hidden; pointer-events: none; }} }}
-                .splash-ekran {{ position: fixed; inset: 0; z-index: 999999; background-color: #0b0f19; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; animation: kapat 0.4s ease 1.5s forwards; }}
-                .splash-ekran img {{ width: 120px; height: 120px; border-radius: 26px; animation: nefes 1.2s ease-in-out infinite; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }}
+                .splash-ekran {{ position: fixed; inset: 0; z-index: 999999; background-color: #0b0f19; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; animation: kapat 0.25s ease 0.5s forwards; }}
+                .splash-ekran img {{ width: 110px; height: 110px; border-radius: 24px; animation: nefes 0.8s ease-in-out infinite; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }}
                 .splash-ekran span {{ color: #ffffff; font-size: 18px; font-weight: 600; letter-spacing: 0.5px; }}
             </style>
             <div class="splash-ekran"><img src="data:{mime};base64,{logo_b64}"><span>Saha &amp; Pist</span></div>
@@ -225,8 +233,17 @@ ana_mod = (
 
 # ==================== FUTBOL ====================
 if ana_mod == "⚽ Futbol":
-    f_tab1, f_tab2, f_tab3 = st.tabs(["📅 Maçlar", "🏆 Puan Durumu", "⚔️ Eleme Turları"])
-    with f_tab1:
+    futbol_sekme = (
+        st.segmented_control(
+            "Futbol Sekme",
+            options=["📅 Maçlar", "🏆 Puan Durumu", "⚔️ Eleme Turları"],
+            default="📅 Maçlar",
+            label_visibility="collapsed",
+        )
+        or "📅 Maçlar"
+    )
+
+    if futbol_sekme == "📅 Maçlar":
         maclar_yan, _ = gunun_maclarini_getir(secilen_tarih.strftime("%Y%m%d"))
         with st.sidebar:
             st.divider()
@@ -243,7 +260,7 @@ if ana_mod == "⚽ Futbol":
         else:
             mac_listesini_ciz(secilen_tarih, secilen_ligler, favoriler["futbol"], canli_yenile=False)
 
-    with f_tab2:
+    elif futbol_sekme == "🏆 Puan Durumu":
         secilen_puan_ligi = st.selectbox("Lig Seç", list(LIGLER.keys()))
         slug = LIGLER[secilen_puan_ligi]
 
@@ -275,7 +292,7 @@ if ana_mod == "⚽ Futbol":
             else:
                 krallik_tablosu_ciz(asistler, baslik_ikon="🎯")
 
-    with f_tab3:
+    elif futbol_sekme == "⚔️ Eleme Turları":
         secilen_kupa = st.selectbox("Turnuva Seç", ["Şampiyonlar Ligi", "Avrupa Ligi"])
         turlar, e_hata = eleme_turlarini_getir(LIGLER[secilen_kupa], sezon)
         if e_hata:
