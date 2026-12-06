@@ -376,6 +376,7 @@ def _favori_degistir(takim_adi):
         fav_veri["futbol"].append(takim_adi)
     st.session_state["favoriler"] = fav_veri
     favorileri_kaydet(fav_veri)
+    st.rerun()
 
 
 def _kisa_isim(ad):
@@ -789,7 +790,7 @@ def mac_karti_ciz(mac, favoriler, siralama_map=None):
         with c_evl:
             st.markdown(ev_img, unsafe_allow_html=True)
         with c_skor:
-            if st.button(f"{mac['skor']}\n{mac['saat']}", key=f"mk_sk_{mac['id']}", type="tertiary", use_container_width=True):
+            if st.button(f"{mac['skor']}  \n{mac['saat']}", key=f"mk_sk_{mac['id']}", type="tertiary", use_container_width=True):
                 st.session_state["secilen_mac"] = mac
                 st.rerun()
         with c_depl:
