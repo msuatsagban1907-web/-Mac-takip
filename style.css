@@ -649,3 +649,33 @@ header[data-testid="stHeader"] {
     line-height: 1.25 !important;
     text-align: center !important;
 }
+
+/* Sol üst küçük geri tuşu */
+[class*="st-key-geri_bar_"] [data-testid="stHorizontalBlock"] {
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+}
+[class*="st-key-geri_bar_"] [data-testid="stColumn"]:first-child {
+    flex: 0 0 38px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+}
+[class*="st-key-geri_bar_"] button[kind="tertiary"] {
+    width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 !important;
+    border-radius: 10px !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #f8fafc !important;
+    font-size: 20px !important;
+    font-weight: 700 !important;
+    justify-content: center !important;
+}
+.geri-bar-baslik {
+    font-size: 18px;
+    font-weight: 800;
+    color: #f8fafc;
+}
