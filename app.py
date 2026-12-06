@@ -219,7 +219,7 @@ if "takim" in st.query_params:
     t_id = st.query_params["takim"]
     mevcut_t = st.session_state.get("secilen_takim")
     if not mevcut_t or str(mevcut_t.get("id")) != str(t_id):
-        mevcut_t = {"id": t_id, "ad": st.query_params.get("takim_ad", ""), "logo": ""}
+        mevcut_t = {"id": t_id, "ad": "", "logo": ""}
         st.session_state["secilen_takim"] = mevcut_t
     takim_profilini_ciz(mevcut_t, favoriler["futbol"])
     st.stop()
@@ -268,7 +268,6 @@ if st.session_state["arama_acik"]:
             else:
                 st.session_state["secilen_takim"] = secilen
                 st.query_params["takim"] = str(secilen["id"])
-                st.query_params["takim_ad"] = secilen["ad"]
             st.rerun()
 
 # --- YATAY TARİH ÇUBUĞU + HIZLI TAKVİM ---
