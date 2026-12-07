@@ -2,8 +2,8 @@ name: Uygulamayi Uyanik Tut
 
 on:
   schedule:
-    - cron: '0 */6 * * *' # Her 6 saatte bir çalışır
-  workflow_dispatch:      # İstersen elle de tetikleyebilirsin
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
 
 jobs:
   ping:
@@ -11,4 +11,5 @@ jobs:
     steps:
       - name: Streamlit Uygulamasini Ziyaret Et
         run: |
-          curl -s -L "https://ahdfcgmeb7grx47fdattzf.streamlit.app/_stcore/health" > /dev/null
+          curl -s -L --max-time 30 "https://ahdfcgmeb7grx47fdattzf.streamlit.app/_stcore/health" || true
+          curl -s -L --max-time 30 "https://ahdfcgmeb7grx47fdattzf.streamlit.app/" > /dev/null || true
