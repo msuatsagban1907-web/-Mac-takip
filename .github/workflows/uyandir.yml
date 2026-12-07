@@ -11,5 +11,4 @@ jobs:
     steps:
       - name: Streamlit Uygulamasini Ziyaret Et
         run: |
-          curl -s -L --max-time 30 "https://ahdfcgmeb7grx47fdattzf.streamlit.app/_stcore/health" || true
-          curl -s -L --max-time 30 "https://ahdfcgmeb7grx47fdattzf.streamlit.app/" > /dev/null || true
+          curl -s -L --max-redirs 5 --max-time 30 "https://ahdfcgmeb7grx47fdattzf.streamlit.app/_stcore/health" > /dev/null || true
