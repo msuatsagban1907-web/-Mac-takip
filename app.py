@@ -1,4 +1,3 @@
-import base64
 import os
 from datetime import datetime, timedelta
 import streamlit as st
@@ -39,7 +38,6 @@ if css_icerik:
 
 # --- URL TARİH PARAMETRESİ ---
 if "t" in st.query_params:
-    st.session_state["acilis_gosterildi"] = True
     try:
         st.session_state["secilen_tarih"] = datetime.strptime(st.query_params["t"], "%Y-%m-%d").date()
     except Exception:
@@ -47,7 +45,7 @@ if "t" in st.query_params:
     del st.query_params["t"]
     st.rerun()
 
-# --- STATE BAŞLATMA (TR SAAT DİLİMİ + COOKIE) ---
+# --- STATE BAŞLATMA ---
 bugun_tr = datetime.now(TR_TZ).date()
 st.session_state.setdefault("favoriler", favorileri_yukle())
 st.session_state.setdefault("secilen_tarih", bugun_tr)
@@ -55,37 +53,8 @@ st.session_state.setdefault("arama_acik", False)
 st.session_state.setdefault("secilen_takim", None)
 st.session_state.setdefault("secilen_mac", None)
 st.session_state.setdefault("secilen_lig", None)
+st.session_state.setdefault("gunun_takimlari", [])
 cookie_baslat()
-
-# --- HIZLANDIRILMIŞ AÇILIŞ EKRANI ---
-if "acilis_gosterildi" not in st.session_state:
-    st.session_state["acilis_gosterildi"] = True
-    logo_yolu, mime = None, None
-    for dosya, tip in [
-        ("logo.jpg", "image/jpeg"),
-        ("logo.png", "image/png"),
-        ("logo.png .JPG", "image/jpeg"),
-        ("logo.png.jpg", "image/jpeg"),
-    ]:
-        if os.path.exists(dosya):
-            logo_yolu, mime = dosya, tip
-            break
-    if logo_yolu:
-        with open(logo_yolu, "rb") as f:
-            logo_b64 = base64.b64encode(f.read()).decode()
-        st.markdown(
-            f"""
-            <style>
-                @keyframes nefes {{ 0%, 100% {{ transform: scale(1); }} 50% {{ transform: scale(1.05); }} }}
-                @keyframes kapat {{ 0% {{ opacity: 1; visibility: visible; }} 100% {{ opacity: 0; visibility: hidden; pointer-events: none; }} }}
-                .splash-ekran {{ position: fixed; inset: 0; z-index: 999999; background-color: #0b0f19; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; animation: kapat 0.25s ease 0.5s forwards; }}
-                .splash-ekran img {{ width: 110px; height: 110px; border-radius: 24px; animation: nefes 0.8s ease-in-out infinite; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }}
-                .splash-ekran span {{ color: #ffffff; font-size: 18px; font-weight: 600; letter-spacing: 0.5px; }}
-            </style>
-            <div class="splash-ekran"><img src="data:{mime};base64,{logo_b64}"><span>Saha &amp; Pist</span></div>
-            """,
-            unsafe_allow_html=True,
-        )
 
 
 def _geri_kaydirma_bagla():
@@ -187,10 +156,17 @@ def lig_detay_ekrani_ciz(lig_adi, sezon, favoriler_futbol):
 def mac_listesini_ciz(secilen_tarih, secilen_ligler, favoriler_futbol, canli_yenile=False):
     if canli_yenile:
         st.caption("🟢 Skorlar 20 saniyede bir otomatik yenilenir")
-    maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y%m%d"))
+
+    with st.spinner("Maçlar yükleniyor..."):
+        maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y%m%d"))
+
     if hata:
         st.error(f"Hata: {hata}")
         return
+
+    st.session_state["gunun_takimlari"] = sorted(
+        {m["ev"] for m in (maclar or [])} | {m["deplasman"] for m in (maclar or [])}
+    )
 
     gunun_maclari = [m for m in maclar if m["lig"] in secilen_ligler]
     if not gunun_maclari:
@@ -239,7 +215,7 @@ with st.sidebar:
     st.header("Filtreler")
     secilen_ligler = st.multiselect("Futbol Ligleri", list(LIGLER.keys()), default=list(LIGLER.keys()))
 
-# --- ALT EKRAN YÖNLENDİRME (Tek Kaydırma ile Geri Dönüş) ---
+# --- ALT EKRAN YÖNLENDİRME ---
 if st.session_state.get("secilen_takim"):
     _geri_kaydirma_bagla()
     takim_profilini_ciz(st.session_state["secilen_takim"], favoriler["futbol"])
@@ -333,11 +309,10 @@ ana_mod = (
 
 # ==================== FUTBOL ====================
 if ana_mod == "⚽ Futbol":
-    maclar_yan, _ = gunun_maclarini_getir(secilen_tarih.strftime("%Y%m%d"))
     with st.sidebar:
         st.divider()
         st.header("⭐ Favori Futbol Takımları")
-        gunun_takimlari = sorted({m["ev"] for m in (maclar_yan or [])} | {m["deplasman"] for m in (maclar_yan or [])} | set(favoriler["futbol"]))
+        gunun_takimlari = sorted(set(st.session_state.get("gunun_takimlari", [])) | set(favoriler["futbol"]))
         yeni_futbol_fav = st.multiselect("Üstte sabitlenecek takımlar:", options=gunun_takimlari, default=favoriler["futbol"])
         if yeni_futbol_fav != favoriler["futbol"]:
             favoriler["futbol"] = yeni_futbol_fav
