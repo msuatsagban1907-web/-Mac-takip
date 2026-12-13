@@ -28,7 +28,7 @@ SLUG_TR = {
 
 @st.cache_data(ttl=600)
 def _espn_arama_ham(sorgu):
-    r = SESSION.get(ESPN_SEARCH_URL, params={"query": sorgu, "limit": 12}, timeout=12)
+    r = SESSION.get(ESPN_SEARCH_URL, params={"query": sorgu, "limit": 12}, timeout=6)
     r.raise_for_status()
     veri = r.json()
     takimlar, oyuncular = [], []
@@ -86,7 +86,7 @@ def takim_kadro_getir(slug, takim_id):
         if not sl:
             continue
         try:
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=10)
+            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=6)
             r.raise_for_status()
             liste = _kadro_ayikla(r.json().get("athletes", []))
             if liste:
@@ -100,7 +100,7 @@ def takim_kadro_getir(slug, takim_id):
 def takim_profili_getir(takim_id):
     def _bilgi():
         try:
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}", timeout=12)
+            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}", timeout=6)
             r.raise_for_status()
             return r.json().get("team", {})
         except Exception:
@@ -109,7 +109,7 @@ def takim_profili_getir(takim_id):
     def _fikstur(gelecek=False):
         try:
             params = {"fixture": "true"} if gelecek else None
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/schedule", params=params, timeout=12)
+            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/schedule", params=params, timeout=6)
             r.raise_for_status()
             return r.json().get("events", [])
         except Exception:
@@ -156,7 +156,7 @@ def takim_profili_getir(takim_id):
 
     def _kadro_cek(sl, ad):
         try:
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=10)
+            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=6)
             r.raise_for_status()
             liste = _kadro_ayikla(r.json().get("athletes", []))
             if liste and _mac_oynanmis_mi(liste):
@@ -179,7 +179,7 @@ def takim_profili_getir(takim_id):
 def _tek_lig_maclarini_getir(lig_adi, slug, tarih_str):
     lig_maclari = []
     try:
-        r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/scoreboard", params={"dates": tarih_str}, timeout=12)
+        r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/scoreboard", params={"dates": tarih_str}, timeout=6)
         r.raise_for_status()
         events = r.json().get("events", [])
     except Exception:
@@ -248,7 +248,7 @@ def gunun_maclarini_getir(tarih_str):
 
 @st.cache_data(ttl=20)
 def _mac_detaylari_ham(slug, event_id):
-    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/summary", params={"event": event_id}, timeout=15)
+    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/summary", params={"event": event_id}, timeout=8)
     r.raise_for_status()
     veri = r.json()
     return (
@@ -268,7 +268,7 @@ def mac_detaylarini_getir(slug, event_id):
 
 @st.cache_data(ttl=3600)
 def _lig_puan_durumu_ham(slug):
-    r = SESSION.get(f"{ESPN_BASE}/v2/sports/soccer/{slug}/standings", timeout=15)
+    r = SESSION.get(f"{ESPN_BASE}/v2/sports/soccer/{slug}/standings", timeout=6)
     r.raise_for_status()
     entries = r.json()["children"][0]["standings"]["entries"]
     sonuc = []
@@ -326,7 +326,8 @@ def canli_puan_durumu_hesapla(slug):
         return None, hata
 
     tablo = copy.deepcopy(puan_listesi)
-    takim_map = {s["team"]["name"]: s for s in tablo}
+    takim_id_map = {str(s["team"]["id"]): s for s in tablo if s["team"].get("id")}
+    takim_ad_map = {s["team"]["name"]: s for s in tablo}
     for s in tablo:
         s["eski_sira"] = s["rank"]
         s["canli"] = False
@@ -342,7 +343,8 @@ def canli_puan_durumu_hesapla(slug):
         except Exception:
             continue
 
-        ev_row, dep_row = takim_map.get(m["ev"]), takim_map.get(m["deplasman"])
+        ev_row = takim_id_map.get(str(m.get("ev_id"))) or takim_ad_map.get(m["ev"])
+        dep_row = takim_id_map.get(str(m.get("dep_id"))) or takim_ad_map.get(m["deplasman"])
         if ev_row and dep_row:
             canli_var = True
             ev_row["canli"] = dep_row["canli"] = True
@@ -378,7 +380,7 @@ def _eleme_turlari_ham(slug, sezon):
     r = SESSION.get(
         f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/scoreboard",
         params={"dates": tarih_araligi, "limit": 200},
-        timeout=15,
+        timeout=8,
     )
     r.raise_for_status()
     events = r.json().get("events", [])
@@ -445,7 +447,7 @@ def _tum_takimlar_ham():
         r = SESSION.get(
             f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams",
             params={"limit": 100},
-            timeout=12,
+            timeout=6,
         )
         r.raise_for_status()
         takimlar = r.json()["sports"][0]["leagues"][0]["teams"]
@@ -488,7 +490,7 @@ def tum_takimlari_getir():
 
 @st.cache_data(ttl=3600)
 def _lig_kralliklari_ham(slug):
-    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams", params={"limit": 50}, timeout=12)
+    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams", params={"limit": 50}, timeout=6)
     r.raise_for_status()
     takimlar = r.json()["sports"][0]["leagues"][0]["teams"]
 
@@ -501,7 +503,7 @@ def _lig_kralliklari_ham(slug):
         logos = t.get("logos", [])
         logo = logos[0]["href"] if logos else ""
         try:
-            rr = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams/{t_id}/roster", timeout=10)
+            rr = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams/{t_id}/roster", timeout=6)
             rr.raise_for_status()
             oyuncular = _kadro_ayikla(rr.json().get("athletes", []))
         except Exception:
