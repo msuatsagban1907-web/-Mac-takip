@@ -679,3 +679,21 @@ header[data-testid="stHeader"] {
     font-weight: 800;
     color: #f8fafc;
 }
+
+/* Tarih çubuğu ve takvim butonunu koyu temaya kilitle */
+.st-key-tarih_bar [data-testid="stButtonGroup"] button {
+    background-color: #111827 !important;
+    color: #e2e8f0 !important;
+    border: 1px solid rgba(148, 163, 184, 0.25) !important;
+}
+.st-key-tarih_bar [data-testid="stButtonGroup"] button[aria-checked="true"],
+.st-key-tarih_bar [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] {
+    background-color: rgba(255, 75, 75, 0.16) !important;
+    color: #ff6b6b !important;
+    border-color: rgba(255, 75, 75, 0.55) !important;
+}
+.st-key-tarih_bar [data-testid="stPopover"] button {
+    background-color: #111827 !important;
+    color: #f8fafc !important;
+    border: 1px solid rgba(148, 163, 184, 0.25) !important;
+}
