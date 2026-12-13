@@ -5,9 +5,8 @@ import streamlit.components.v1 as components
 from config import LIGLER, TR_TZ, cookie_baslat, favorileri_kaydet, favorileri_yukle
 from api.espn import (
     canli_puan_durumu_hesapla,
-    coklu_siralama_haritasi_getir,
     eleme_turlarini_getir,
-    gunun_maclarini_getir,
+    gunun_maclari_ve_siralama_getir,
     lig_kralliklari_getir,
     tum_takimlari_getir,
 )
@@ -157,8 +156,10 @@ def mac_listesini_ciz(secilen_tarih, secilen_ligler, favoriler_futbol, canli_yen
     if canli_yenile:
         st.caption("🟢 Skorlar 20 saniyede bir otomatik yenilenir")
 
-    with st.spinner("Maçlar yükleniyor..."):
-        maclar, hata = gunun_maclarini_getir(secilen_tarih.strftime("%Y%m%d"))
+    maclar, hata, siralama_map = gunun_maclari_ve_siralama_getir(
+        secilen_tarih.strftime("%Y%m%d"),
+        tuple(sorted(secilen_ligler)),
+    )
 
     if hata:
         st.error(f"Hata: {hata}")
@@ -173,7 +174,6 @@ def mac_listesini_ciz(secilen_tarih, secilen_ligler, favoriler_futbol, canli_yen
         st.info("Bu tarih ve lig filtresi için futbol maçı bulunamadı.")
         return
 
-    siralama_map = coklu_siralama_haritasi_getir(tuple(sorted({m["lig"] for m in gunun_maclari})))
     favori_maclar = [m for m in gunun_maclari if m["ev"] in favoriler_futbol or m["deplasman"] in favoriler_futbol]
     kalan = [m for m in gunun_maclari if m not in favori_maclar]
     canli_maclar = [m for m in kalan if m.get("durum") == "live"]
