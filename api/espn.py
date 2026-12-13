@@ -1,9 +1,19 @@
 import copy
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import threading
 import requests
 import streamlit as st
 from config import ESPN_BASE, ESPN_SEARCH_URL, LIGLER, TR_TZ
+
+try:
+    from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
+except ImportError:
+    try:
+        from streamlit.runtime.scriptrunner_utils.script_run_context import add_script_run_ctx, get_script_run_ctx
+    except ImportError:
+        add_script_run_ctx = None
+        get_script_run_ctx = None
 
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "Mozilla/5.0"})
@@ -26,9 +36,24 @@ SLUG_TR = {
 }
 
 
+def _paralel_calistir(gorevler, max_workers=12):
+    if not gorevler:
+        return []
+    ctx = get_script_run_ctx() if get_script_run_ctx else None
+
+    def _sar(fn, args):
+        if ctx and add_script_run_ctx:
+            add_script_run_ctx(threading.current_thread(), ctx)
+        return fn(*args)
+
+    with ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(gorevler)))) as executor:
+        futures = [executor.submit(_sar, fn, args) for fn, args in gorevler]
+        return [f.result() for f in futures]
+
+
 @st.cache_data(ttl=600)
 def _espn_arama_ham(sorgu):
-    r = SESSION.get(ESPN_SEARCH_URL, params={"query": sorgu, "limit": 12}, timeout=6)
+    r = SESSION.get(ESPN_SEARCH_URL, params={"query": sorgu, "limit": 12}, timeout=4)
     r.raise_for_status()
     veri = r.json()
     takimlar, oyuncular = [], []
@@ -86,7 +111,7 @@ def takim_kadro_getir(slug, takim_id):
         if not sl:
             continue
         try:
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=6)
+            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=4)
             r.raise_for_status()
             liste = _kadro_ayikla(r.json().get("athletes", []))
             if liste:
@@ -100,7 +125,7 @@ def takim_kadro_getir(slug, takim_id):
 def takim_profili_getir(takim_id):
     def _bilgi():
         try:
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}", timeout=6)
+            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}", timeout=4)
             r.raise_for_status()
             return r.json().get("team", {})
         except Exception:
@@ -109,17 +134,16 @@ def takim_profili_getir(takim_id):
     def _fikstur(gelecek=False):
         try:
             params = {"fixture": "true"} if gelecek else None
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/schedule", params=params, timeout=6)
+            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/all/teams/{takim_id}/schedule", params=params, timeout=4)
             r.raise_for_status()
             return r.json().get("events", [])
         except Exception:
             return []
 
-    with ThreadPoolExecutor(max_workers=3) as executor:
-        f_b = executor.submit(_bilgi)
-        f_gec = executor.submit(_fikstur, False)
-        f_gel = executor.submit(_fikstur, True)
-        bilgi, gecmis, gelecek = f_b.result(), f_gec.result(), f_gel.result()
+    bilgi, gecmis, gelecek = _paralel_calistir(
+        [(_bilgi, ()), (_fikstur, (False,)), (_fikstur, (True,))],
+        max_workers=3,
+    )
 
     birlesik = {ev.get("id"): ev for ev in (gecmis + gelecek) if ev.get("id")}
     fikstur_listesi = list(birlesik.values())
@@ -156,7 +180,7 @@ def takim_profili_getir(takim_id):
 
     def _kadro_cek(sl, ad):
         try:
-            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=6)
+            r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{sl}/teams/{takim_id}/roster", timeout=4)
             r.raise_for_status()
             liste = _kadro_ayikla(r.json().get("athletes", []))
             if liste and _mac_oynanmis_mi(liste):
@@ -166,12 +190,10 @@ def takim_profili_getir(takim_id):
             return None, None
 
     kadrolar_dict = {}
-    with ThreadPoolExecutor(max_workers=max(1, len(lig_harita))) as executor:
-        futures = [executor.submit(_kadro_cek, sl, ad) for sl, ad in lig_harita.items()]
-        for future in futures:
-            ad, liste = future.result()
-            if ad and liste:
-                kadrolar_dict[ad] = liste
+    sonuclar = _paralel_calistir([(_kadro_cek, (sl, ad)) for sl, ad in lig_harita.items()], max_workers=6)
+    for ad, liste in sonuclar:
+        if ad and liste:
+            kadrolar_dict[ad] = liste
 
     return bilgi, fikstur_listesi, kadrolar_dict
 
@@ -179,7 +201,7 @@ def takim_profili_getir(takim_id):
 def _tek_lig_maclarini_getir(lig_adi, slug, tarih_str):
     lig_maclari = []
     try:
-        r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/scoreboard", params={"dates": tarih_str}, timeout=6)
+        r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/scoreboard", params={"dates": tarih_str}, timeout=3.5)
         r.raise_for_status()
         events = r.json().get("events", [])
     except Exception:
@@ -235,20 +257,17 @@ def _tek_lig_maclarini_getir(lig_adi, slug, tarih_str):
 
 @st.cache_data(ttl=20)
 def gunun_maclarini_getir(tarih_str):
+    gorevler = [(_tek_lig_maclarini_getir, (ad, sl, tarih_str)) for ad, sl in LIGLER.items()]
     maclar = []
-    with ThreadPoolExecutor(max_workers=len(LIGLER)) as executor:
-        futures = [executor.submit(_tek_lig_maclarini_getir, ad, sl, tarih_str) for ad, sl in LIGLER.items()]
-        for future in futures:
-            try:
-                maclar.extend(future.result())
-            except Exception:
-                continue
+    for sonuc in _paralel_calistir(gorevler, max_workers=len(LIGLER)):
+        if sonuc:
+            maclar.extend(sonuc)
     return maclar, None
 
 
 @st.cache_data(ttl=20)
 def _mac_detaylari_ham(slug, event_id):
-    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/summary", params={"event": event_id}, timeout=8)
+    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/summary", params={"event": event_id}, timeout=5)
     r.raise_for_status()
     veri = r.json()
     return (
@@ -268,7 +287,7 @@ def mac_detaylarini_getir(slug, event_id):
 
 @st.cache_data(ttl=3600)
 def _lig_puan_durumu_ham(slug):
-    r = SESSION.get(f"{ESPN_BASE}/v2/sports/soccer/{slug}/standings", timeout=6)
+    r = SESSION.get(f"{ESPN_BASE}/v2/sports/soccer/{slug}/standings", timeout=3.5)
     r.raise_for_status()
     entries = r.json()["children"][0]["standings"]["entries"]
     sonuc = []
@@ -308,16 +327,23 @@ def coklu_siralama_haritasi_getir(lig_adlari_tuple):
     siralama_map = {}
     if not lig_adlari_tuple:
         return siralama_map
-    with ThreadPoolExecutor(max_workers=len(lig_adlari_tuple)) as executor:
-        future_map = {executor.submit(lig_puan_durumu_getir, LIGLER[ad]): ad for ad in lig_adlari_tuple}
-        for future, lig_adi in future_map.items():
-            try:
-                p_liste, _ = future.result()
-                if p_liste:
-                    siralama_map[lig_adi] = {s["team"]["name"]: s["rank"] for s in p_liste}
-            except Exception:
-                continue
+    gorevler = [(lig_puan_durumu_getir, (LIGLER[ad],)) for ad in lig_adlari_tuple]
+    sonuclar = _paralel_calistir(gorevler, max_workers=len(lig_adlari_tuple))
+    for lig_adi, (p_liste, _) in zip(lig_adlari_tuple, sonuclar):
+        if p_liste:
+            siralama_map[lig_adi] = {s["team"]["name"]: s["rank"] for s in p_liste}
     return siralama_map
+
+
+def gunun_maclari_ve_siralama_getir(tarih_str, lig_adlari_tuple):
+    (maclar, hata), siralama_map = _paralel_calistir(
+        [
+            (gunun_maclarini_getir, (tarih_str,)),
+            (coklu_siralama_haritasi_getir, (lig_adlari_tuple,)),
+        ],
+        max_workers=2,
+    )
+    return maclar, hata, siralama_map
 
 
 def canli_puan_durumu_hesapla(slug):
@@ -380,7 +406,7 @@ def _eleme_turlari_ham(slug, sezon):
     r = SESSION.get(
         f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/scoreboard",
         params={"dates": tarih_araligi, "limit": 200},
-        timeout=8,
+        timeout=5,
     )
     r.raise_for_status()
     events = r.json().get("events", [])
@@ -444,37 +470,36 @@ def eleme_turlarini_getir(slug, sezon):
 def _tum_takimlar_ham():
     def _lig_takimlari(lig_adi, slug):
         liste = []
-        r = SESSION.get(
-            f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams",
-            params={"limit": 100},
-            timeout=6,
-        )
-        r.raise_for_status()
-        takimlar = r.json()["sports"][0]["leagues"][0]["teams"]
-        for item in takimlar:
-            t = item.get("team", {})
-            t_id = t.get("id")
-            if not t_id:
-                continue
-            logos = t.get("logos", [])
-            liste.append({
-                "id": str(t_id),
-                "ad": t.get("displayName", ""),
-                "alt": lig_adi,
-                "logo": logos[0]["href"] if logos else "",
-            })
+        try:
+            r = SESSION.get(
+                f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams",
+                params={"limit": 100},
+                timeout=4,
+            )
+            r.raise_for_status()
+            takimlar = r.json()["sports"][0]["leagues"][0]["teams"]
+            for item in takimlar:
+                t = item.get("team", {})
+                t_id = t.get("id")
+                if not t_id:
+                    continue
+                logos = t.get("logos", [])
+                liste.append({
+                    "id": str(t_id),
+                    "ad": t.get("displayName", ""),
+                    "alt": lig_adi,
+                    "logo": logos[0]["href"] if logos else "",
+                })
+        except Exception:
+            pass
         return liste
 
     birlesik = {}
-    with ThreadPoolExecutor(max_workers=len(LIGLER)) as executor:
-        futures = [executor.submit(_lig_takimlari, ad, sl) for ad, sl in LIGLER.items()]
-        for future in futures:
-            try:
-                for t in future.result():
-                    if t["id"] not in birlesik:
-                        birlesik[t["id"]] = t
-            except Exception:
-                continue
+    gorevler = [(_lig_takimlari, (ad, sl)) for ad, sl in LIGLER.items()]
+    for liste in _paralel_calistir(gorevler, max_workers=len(LIGLER)):
+        for t in liste:
+            if t["id"] not in birlesik:
+                birlesik[t["id"]] = t
 
     if not birlesik:
         raise ValueError("Takım listesi boş döndü")
@@ -490,7 +515,7 @@ def tum_takimlari_getir():
 
 @st.cache_data(ttl=3600)
 def _lig_kralliklari_ham(slug):
-    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams", params={"limit": 50}, timeout=6)
+    r = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams", params={"limit": 50}, timeout=4)
     r.raise_for_status()
     takimlar = r.json()["sports"][0]["leagues"][0]["teams"]
 
@@ -503,7 +528,7 @@ def _lig_kralliklari_ham(slug):
         logos = t.get("logos", [])
         logo = logos[0]["href"] if logos else ""
         try:
-            rr = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams/{t_id}/roster", timeout=6)
+            rr = SESSION.get(f"{ESPN_BASE}/site/v2/sports/soccer/{slug}/teams/{t_id}/roster", timeout=4)
             rr.raise_for_status()
             oyuncular = _kadro_ayikla(rr.json().get("athletes", []))
         except Exception:
@@ -530,9 +555,8 @@ def _lig_kralliklari_ham(slug):
         return sonuc
 
     tum_oyuncular = []
-    with ThreadPoolExecutor(max_workers=10) as executor:
-        for liste in executor.map(_kadro_cek, takimlar):
-            tum_oyuncular.extend(liste)
+    for liste in _paralel_calistir([(_kadro_cek, (item,)) for item in takimlar], max_workers=10):
+        tum_oyuncular.extend(liste)
 
     goller = [
         {**x, "deger": str(x["gol"])}
